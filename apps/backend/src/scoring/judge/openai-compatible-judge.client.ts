@@ -1,0 +1,54 @@
+import {
+  describeHttpError,
+  GradeSchema,
+  JUDGE_TIMEOUT_MS,
+  type JudgeClient,
+  type JudgeRequest,
+  type JudgeResult,
+} from './judge-client.js';
+
+const JSON_INSTRUCTION =
+  'Reply with only a JSON object: {"score": <number between 0 and 1>, "reason": "<one or two sentences>"}.';
+
+interface ChatResponse {
+  choices: Array<{ message: { content: string | null } }>;
+  usage?: { prompt_tokens: number; completion_tokens: number };
+}
+
+/** Calls an OpenAI-compatible Chat Completions API (OpenAI, OpenRouter, ...). */
+export class OpenAiCompatibleJudgeClient implements JudgeClient {
+  constructor(
+    private readonly apiKey: string,
+    private readonly baseUrl: string,
+    private readonly fetchFn: typeof fetch = fetch,
+  ) {}
+
+  async grade({ model, system, prompt }: JudgeRequest): Promise<JudgeResult> {
+    const res = await this.fetchFn(`${this.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${this.apiKey}` },
+      body: JSON.stringify({
+        model,
+        temperature: 0,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: `${system}\n\n${JSON_INSTRUCTION}` },
+          { role: 'user', content: prompt },
+        ],
+      }),
+      signal: AbortSignal.timeout(JUDGE_TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`Judge API error ${await describeHttpError(res)}`);
+
+    const body = (await res.json()) as ChatResponse;
+    const text = body.choices[0]?.message.content;
+    if (!text) throw new Error('Judge returned no grade');
+    return {
+      ...GradeSchema.parse(JSON.parse(text)),
+      usage: {
+        inputTokens: body.usage?.prompt_tokens ?? 0,
+        outputTokens: body.usage?.completion_tokens ?? 0,
+      },
+    };
+  }
+}

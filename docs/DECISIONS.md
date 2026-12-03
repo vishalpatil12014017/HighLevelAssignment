@@ -137,6 +137,41 @@ Each entry records what we chose, why, and what we rejected.
   npm's suggested fix downgrades Prisma to 6.12, which is worse.
 - **Follow-up:** recheck when Prisma releases an update; listed in LIMITS.md.
 
+## D22. Trial verdict: all required scorers must pass
+- Pass = every required scorer passed; score = mean of all scorer values (0–1).
+- **Why:** simple to explain and audit; optional scorers add signal without failing a trial.
+- **Rejected:** weighted thresholds (harder to explain, weights are arbitrary).
+
+## D23. LLM judge design
+- Default `claude-sonnet-5-5`: stronger than the agent models compared, and a different model
+  from Haiku to reduce self-preference bias. Overridable per experiment.
+- Direct HTTP (fetch) to the Anthropic Messages API, plus an OpenAI-compatible client for
+  other providers. Reply constrained by structured outputs and validated with zod.
+- Platform decides pass/fail from the score; agent output is treated as data (injection guard).
+- Effort `medium`. Refusal fallback enabled; the grading model is recorded per score.
+- **Not fully deterministic:** current models reject `temperature`, so repeated grading of the
+  same answer can vary slightly. Listed in LIMITS.md.
+
+## D24. Command scorers run isolated
+- In the trial workspace, with a minimal environment (no API keys), a timeout that kills the
+  whole process group, and output capped at 4 KB. Commands come only from task YAML in the repo.
+- **Why:** check commands run code the agent may have written.
+
+## D25. `packages/shared` is compiled
+- Built to `dist/` on `npm install` (postinstall); the root build builds it first.
+  Backend tests map it to source for speed.
+- **Why:** the built backend runs plain JavaScript; importing raw TypeScript from a package
+  would need extra runtime tooling.
+
+## D26. Scorer failures are recorded, not thrown
+- A crashing scorer becomes a failed score with `details.scorerError: true`.
+- **Why:** one broken scorer must not lose the whole trial; statistics (Step 5) can separate
+  scorer errors from agent failures.
+
+## D27. Live API tests are opt-in
+- Tests that call real APIs run only with `RUN_LIVE_TESTS=1`. **Why:** normal test runs stay
+  free and offline; live tests verify the real API contract when needed.
+
 ## Assumptions
 - A1. The reviewer has an API key for at least one supported provider.
 - A2. Runs happen on one machine; no multi-user auth is needed.

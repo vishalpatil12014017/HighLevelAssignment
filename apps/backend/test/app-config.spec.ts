@@ -15,4 +15,17 @@ describe('AppConfig', () => {
   it('rejects a non-file DATABASE_URL', () => {
     expect(() => new AppConfig({ DATABASE_URL: 'postgres://x' })).toThrow(/Invalid environment/);
   });
+
+  it('defaults the judge to anthropic / claude-sonnet-5-5', () => {
+    expect(new AppConfig({}).judge).toEqual({ provider: 'anthropic', model: 'claude-sonnet-5-5' });
+  });
+
+  it('treats an empty API key as not set', () => {
+    expect(new AppConfig({ ANTHROPIC_API_KEY: '' }).apiKey('anthropic')).toBeUndefined();
+    expect(new AppConfig({ ANTHROPIC_API_KEY: 'k' }).apiKey('anthropic')).toBe('k');
+  });
+
+  it('rejects an unknown judge provider', () => {
+    expect(() => new AppConfig({ JUDGE_PROVIDER: 'acme' })).toThrow(/Invalid environment/);
+  });
 });

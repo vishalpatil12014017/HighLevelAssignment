@@ -77,10 +77,14 @@ scripts/          setup check and helper scripts
 
 ## 7. Scoring types
 
-1. **Exact / regex match** on the final answer
-2. **LLM-as-judge** with a rubric (judge model fixed across configs)
-3. **Tool-call checks** — required / forbidden tools, call counts
-4. **File / command checks** — run a check command in the trial workspace (e.g. unit tests)
+Six scorer types (details in `docs/steps/03-scoring.md`):
+
+1. **`exact`** — final answer equals the expected text
+2. **`regex`** — final answer matches a pattern
+3. **`tool_call`** — required / forbidden tools, call counts, argument checks
+4. **`file`** — a workspace file exists, equals or matches expected content
+5. **`command`** — a check command in the trial workspace exits as expected (e.g. unit tests)
+6. **`llm_judge`** — a judge model grades against a rubric (judge model fixed across configs)
 
 ## 8. Statistics
 
