@@ -27,7 +27,7 @@ which configuration is better and how confident we can be in that result.
 
 - **Backend:** NestJS (TypeScript), Prisma ORM, SQLite
 - **Frontend:** Vue 3 + TypeScript, Vite, Tailwind CSS, shadcn-vue
-- **Agent:** Hermes Agent CLI (Python), models via OpenRouter
+- **Agent:** Hermes Agent CLI (Python); models from any Hermes-supported provider (Anthropic, OpenRouter, OpenAI, …)
 - **Shared:** `packages/shared` for TypeScript types used by both apps
 - **Package manager:** npm workspaces
 
@@ -41,7 +41,7 @@ Vue frontend  ──HTTP──▶  NestJS API  ──▶  SQLite (Prisma)
                               │  spawn per trial
                               ▼
                 hermes chat -q ... --format stream-json
-                (isolated HERMES_HOME + workspace dir)
+                (one Hermes profile per trial + workspace outside the repo)
                               │  JSON events
                               ▼
                      Event store → Scorers → Stats
@@ -119,10 +119,11 @@ Each step ends with a short doc in `docs/steps/` and a commit. Pushes happen at 
 - [ ] Real experiment results (`docs/EXPERIMENT.md`)
 - [ ] Video of the working system
 
-## 11. To verify in step 1
+## 11. Verified in step 1
 
-- `HERMES_HOME` gives full isolation per trial (config, memory, skills, sessions)
-- How to disable a toolset per run (only enable-list `-t` is documented)
-- How to disable a single skill (not documented)
-- Whether `stream-json` output is complete enough for the run inspector
-- Exact token / cost fields in the final `result` event
+See `docs/steps/01-hermes-spike.md`. Summary:
+- One-shot runs emit JSONL events (text, tool_use, tool_result, result with tokens).
+- Each trial runs in its own Hermes profile under a shared eval root (~7 MB, not 1.1 GB).
+- Toolsets (`-t`), skills (`-s` + profile skills dir) and memory (config) are controllable per trial.
+- The runner must manage the Hermes gateway process and compute cost from tokens.
+- Open for step 4: sandboxing the agent's terminal/file tools.

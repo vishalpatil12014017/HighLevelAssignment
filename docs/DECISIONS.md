@@ -2,12 +2,16 @@
 
 Each entry records what we chose, why, and what we rejected.
 
-## D1. Model provider: OpenRouter
-- **Why:** one API key reaches many models, so comparing a cheap model with a strong one
-  needs no extra accounts. Hermes supports it natively (`--provider openrouter`).
-  Per-token billing makes cost reporting straightforward.
-- **Rejected:** direct OpenAI/Anthropic (locks the comparison to one vendor);
-  local Ollama (free, but weaker tool use would make results noisy).
+## D1. Model provider: any provider Hermes supports
+- **What:** each agent configuration names its provider (e.g. `anthropic`, `openrouter`,
+  `openai`, or a custom OpenAI-compatible URL) and model. API keys live in `.env`; the runner
+  copies only the key that configuration's provider needs into the trial's isolated home.
+- **Why:** teams hold keys for different vendors, and the provider is itself something worth
+  comparing. Hermes already abstracts providers, so supporting all of them costs little.
+  Giving each trial only the one key it needs limits exposure.
+- **Current runs:** the spike and experiments use Anthropic (key available); OpenRouter was
+  the first choice but the account had no credits (HTTP 402 during the spike).
+- **Rejected:** a single fixed provider (vendor lock-in; can't compare across vendors).
 
 ## D2. One command: `npm run dev`
 - **Why:** fastest feedback loop while building; no Docker dependency for the reviewer.
@@ -35,12 +39,16 @@ Each entry records what we chose, why, and what we rejected.
 - **Why:** clean modern look; components live in the repo so we can change them freely.
 - **Rejected:** Naive UI / PrimeVue (heavier, harder to customise), plain Tailwind (slower to build).
 
-## D7. Hermes integration: spawn the CLI per trial
-- **Why:** tests the agent exactly as users run it. `--format stream-json` gives tool calls,
-  tool results and token usage as structured events. A fresh `HERMES_HOME` per trial keeps
-  config, skills and memory isolated, so trials cannot leak into each other.
-- **Rejected:** Python bridge service around `AIAgent` (extra service; its constructor is not
-  documented, so we'd depend on internals).
+## D7. Hermes integration: CLI per trial, one Hermes profile per trial
+- **What:** each trial runs `hermes chat -q … --format stream-json` with
+  `HERMES_HOME=<eval-root>/profiles/<trial-id>` and its own workspace as working directory.
+- **Why:** tests the agent exactly as users run it; the JSONL events carry tool calls,
+  results and tokens. Profiles share the eval root's runtime (~7 MB each instead of
+  1.1 GB) while keeping config, key, skills, memory and sessions separate per trial.
+  Verified in the Step 1 spike.
+- **Rejected:** a Python bridge around `AIAgent` (undocumented constructor, extra service);
+  a fresh `HERMES_HOME` per trial (1.1 GB each); one shared home (memory and sessions would
+  leak between trials).
 
 ## D8. Scoring: four scorer types
 - **Exact/regex:** cheap, deterministic — for tasks with one right answer.
@@ -66,7 +74,27 @@ Each entry records what we chose, why, and what we rejected.
 - Reasoning, file manipulation, small coding with tests, tool use — every scorer type is
   exercised, cost stays low.
 
+## D12. The runner owns the Hermes gateway lifecycle
+- `hermes chat` goes through one background gateway per eval root. The runner starts it
+  before an experiment and stops it (`hermes gateway stop`) when the experiment ends.
+- **Why:** in the spike a gateway outlived its idle timeout, and a gateway started before
+  new profiles existed refused them. Relying on Hermes to clean up would leak processes.
+
+## D13. Trial workspaces live outside the repository
+- Each trial's working directory is created under the system temp folder, not in the repo.
+- **Why:** the agent's file and terminal tools run with the user's permissions. In the spike
+  the agent searched the repository it happened to sit in. Keeping workspaces elsewhere
+  (and giving each trial only its own key) limits what it can reach.
+- **Open:** a real sandbox (e.g. a container terminal backend) — decided in Step 4.
+
+## D14. Cost is computed from token counts
+- Hermes reports tokens but no price. The platform keeps a per-model price table and
+  computes cost as uncached input + cache writes + cache reads + output, each at its rate.
+- **Why:** `tokens.input` already includes cached tokens; pricing them all as plain input
+  would overstate cost about 10× for cached prompts.
+
 ## Assumptions
-- A1. The reviewer has an OpenRouter API key.
+- A1. The reviewer has an API key for at least one supported provider.
 - A2. Runs happen on one machine; no multi-user auth is needed.
 - A3. Hermes runs on macOS/Linux (Windows not tested).
+- A4. Tested with Hermes Agent v0.23.6 (stable); newer versions may change CLI flags or event fields.
