@@ -26,8 +26,10 @@ Each entry records what we chose, why, and what we rejected.
   Prisma makes switching to PostgreSQL a config change.
 - **Rejected:** PostgreSQL (needs a running server).
 
-## D4. ORM: Prisma
+## D4. ORM: Prisma 7 (SQLite via the better-sqlite3 driver adapter)
 - **Why:** typed client, readable schema file, built-in migrations and seeding.
+- Prisma 7 needs a driver adapter and `prisma.config.ts`; the generated client is
+  regenerated on install and not committed.
 - **Rejected:** TypeORM (more boilerplate, weaker type safety), Drizzle (fine, less common with NestJS).
 
 ## D5. Repo: npm workspaces monorepo
@@ -93,6 +95,47 @@ Each entry records what we chose, why, and what we rejected.
   computes cost as uncached input + cache writes + cache reads + output, each at its rate.
 - **Why:** `tokens.input` already includes cached tokens; pricing them all as plain input
   would overstate cost about 10× for cached prompts.
+- Stored per trial as a floating-point USD estimate — an estimate, not billing.
+
+## D15. NestJS 12 (ES modules) + Vitest
+- **Why:** NestJS 12 ships only as ES modules; Jest's ES-module support is still
+  experimental. Vitest runs ES modules natively and is also the Vue test runner, so the
+  repo has one test tool. `unplugin-swc` keeps the decorator metadata NestJS needs.
+- **Rejected:** Jest in ESM mode (experimental flags), NestJS 11 + Jest (older major).
+
+## D16. YAML files are the source of truth for tasks and configs
+- `tasks/` and `configs/` YAML files are imported into SQLite; `sourceHash` detects changes.
+- **Why:** reviewable in pull requests, versioned with the code, reproducible.
+  The database copy is what runs, trials and the UI refer to.
+- **Rejected:** editing only in the UI (nothing in git), both ways (more work for now).
+
+## D17. Runs keep a snapshot; tasks and configs are archived, not deleted
+- **Why:** results must stay explainable after definitions change. `Restrict` foreign keys
+  make the database itself refuse to delete anything a trial refers to.
+
+## D18. Version pins
+- Prisma **7.10.1 exactly**: npm's `latest` tag points at an 8.0 release candidate.
+- TypeScript **~6.0**: the NestJS toolchain is built on 6.0; 7.0 is too new for it.
+- Node **^22.18 or ≥24.11**: required by Prisma 7.
+
+## D19. Install-script allow-list
+- npm 11 blocks dependency install scripts by default. Allowed only: `better-sqlite3`
+  (native SQLite driver), `@prisma/engines`, `prisma`, `@swc/core`. Denied: `fsevents`.
+- **Why:** install scripts run arbitrary code at install time; allowing only what is needed
+  limits supply-chain risk.
+
+## D20. zod for all validation
+- Environment, YAML files and API input are validated with zod; types come from the same
+  schemas. Shared schemas will live in `packages/shared` so the frontend uses them too.
+- **Rejected:** class-validator (backend-only, separate types for the frontend).
+
+## D21. Known audit finding: `effect` ReDoS via the Prisma CLI (accepted)
+- `npm audit` reports a high-severity ReDoS in `effect` ≤3.22.0, pulled in only by the
+  Prisma CLI (`prisma` → `@prisma/config`) to read our own `prisma.config.ts`.
+- **Accepted because:** it is a development tool, it only parses a trusted file from this
+  repo, and it is not part of the running application (`@prisma/client` is not affected).
+  npm's suggested fix downgrades Prisma to 6.12, which is worse.
+- **Follow-up:** recheck when Prisma releases an update; listed in LIMITS.md.
 
 ## Assumptions
 - A1. The reviewer has an API key for at least one supported provider.

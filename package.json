@@ -8,7 +8,18 @@
     "packages/*"
   ],
   "engines": {
-    "node": ">=20.19"
+    "node": "^22.18.0 || >=24.11.0"
   },
-  "scripts": {}
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "allowScripts": {
+    "better-sqlite3@12.11.1": true,
+    "@prisma/engines@7.10.1": true,
+    "prisma@7.10.1": true,
+    "@swc/core@1.16.22": true,
+    "fsevents": false
+  }
 }

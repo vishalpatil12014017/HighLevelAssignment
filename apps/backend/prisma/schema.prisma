@@ -1,0 +1,171 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+/// A named group of tasks, imported from tasks/<suite>/ YAML files.
+model TaskSuite {
+  id          String       @id @default(cuid())
+  slug        String       @unique
+  name        String
+  description String       @default("")
+  sourceHash  String
+  archived    Boolean      @default(false)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  tasks       Task[]
+  experiments Experiment[]
+}
+
+/// One task: the prompt, files placed in the workspace, and how it is scored.
+model Task {
+  id         String    @id @default(cuid())
+  suiteId    String
+  suite      TaskSuite @relation(fields: [suiteId], references: [id], onDelete: Restrict)
+  slug       String
+  name       String
+  prompt     String
+  fixtures   Json /// files copied into the trial workspace before the run
+  scorers    Json /// list of scorer definitions, validated with zod
+  tags       Json
+  timeoutSec Int       @default(120)
+  sourceHash String
+  archived   Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  trials     Trial[]
+
+  @@unique([suiteId, slug])
+}
+
+/// One agent setup to compare: provider, model, toolsets, skills, memory.
+model AgentConfig {
+  id                String             @id @default(cuid())
+  slug              String             @unique
+  name              String
+  description       String             @default("")
+  provider          String
+  model             String
+  toolsets          Json /// string[]; empty = Hermes defaults
+  skills            Json /// string[]
+  memoryEnabled     Boolean            @default(false)
+  settings          Json /// extra Hermes settings, e.g. maxTurns, reasoning
+  sourceHash        String
+  archived          Boolean            @default(false)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  experimentConfigs ExperimentConfig[]
+  trials            Trial[]
+}
+
+/// What to compare: one suite, two or more configs, N trials per task.
+model Experiment {
+  id            String             @id @default(cuid())
+  name          String
+  description   String             @default("")
+  suiteId       String
+  suite         TaskSuite          @relation(fields: [suiteId], references: [id], onDelete: Restrict)
+  trialsPerTask Int                @default(3)
+  judgeProvider String?
+  judgeModel    String?
+  createdAt     DateTime           @default(now())
+  configs       ExperimentConfig[]
+  runs          Run[]
+}
+
+model ExperimentConfig {
+  experimentId  String
+  experiment    Experiment  @relation(fields: [experimentId], references: [id], onDelete: Cascade)
+  agentConfigId String
+  agentConfig   AgentConfig @relation(fields: [agentConfigId], references: [id], onDelete: Restrict)
+  label         String /// "A", "B", ...
+  position      Int
+
+  @@id([experimentId, agentConfigId])
+  @@unique([experimentId, label])
+}
+
+/// One execution of an experiment. `snapshot` freezes tasks and configs as they were run.
+model Run {
+  id            String     @id @default(cuid())
+  experimentId  String
+  experiment    Experiment @relation(fields: [experimentId], references: [id], onDelete: Cascade)
+  status        String     @default("queued") /// queued | running | completed | failed | cancelled
+  snapshot      Json
+  hermesVersion String?
+  error         String?
+  createdAt     DateTime   @default(now())
+  startedAt     DateTime?
+  finishedAt    DateTime?
+  trials        Trial[]
+
+  @@index([experimentId])
+}
+
+/// One task x config x repetition.
+model Trial {
+  id               String       @id @default(cuid())
+  runId            String
+  run              Run          @relation(fields: [runId], references: [id], onDelete: Cascade)
+  taskId           String
+  task             Task         @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  agentConfigId    String
+  agentConfig      AgentConfig  @relation(fields: [agentConfigId], references: [id], onDelete: Restrict)
+  repetition       Int
+  status           String       @default("queued") /// queued | running | passed | failed | error | timeout
+  finalText        String?
+  exitCode         Int?
+  error            String?
+  sessionId        String?
+  inputTokens      Int          @default(0)
+  outputTokens     Int          @default(0)
+  cacheReadTokens  Int          @default(0)
+  cacheWriteTokens Int          @default(0)
+  costUsd          Float        @default(0)
+  durationMs       Int?
+  passed           Boolean?
+  score            Float?
+  createdAt        DateTime     @default(now())
+  startedAt        DateTime?
+  finishedAt       DateTime?
+  events           TrialEvent[]
+  scores           Score[]
+
+  @@unique([runId, taskId, agentConfigId, repetition])
+  @@index([runId, status])
+}
+
+/// Every Hermes event of a trial, in order (for the run inspector).
+model TrialEvent {
+  id      Int      @id @default(autoincrement())
+  trialId String
+  trial   Trial    @relation(fields: [trialId], references: [id], onDelete: Cascade)
+  seq     Int
+  type    String /// system | text | tool_use | tool_result | result
+  payload Json
+  at      DateTime
+
+  @@unique([trialId, seq])
+}
+
+/// One scorer's verdict on a trial, with the reason.
+model Score {
+  id        String   @id @default(cuid())
+  trialId   String
+  trial     Trial    @relation(fields: [trialId], references: [id], onDelete: Cascade)
+  scorer    String /// exact | regex | llm_judge | tool_call | command
+  name      String
+  required  Boolean  @default(true)
+  passed    Boolean
+  value     Float /// 0..1
+  reason    String
+  details   Json?
+  createdAt DateTime @default(now())
+
+  @@index([trialId])
+}
