@@ -75,7 +75,10 @@ tokens; failures (bad flags, billing, gateway) still end with a `result` event c
    resolves to `<root>`, so profiles share the root's runtime. A trial profile is ~7 MB.
 3. **Gateway process.** `hermes chat` talks to one background gateway per data root, which
    serves all its profiles. A gateway started when only one profile existed "parked" new
-   ones until restarted. One gateway ran 15+ minutes despite a 10-minute idle default.
+   ones until restarted. It exits by itself after about 10 minutes idle
+   (`gateway.unmanaged_idle_exit_seconds`, default 600; observed: exited 11 minutes after the
+   last run). Setting this value in a trial profile's config had no effect — it is read from
+   the eval root's own config.
    → The runner starts and stops the gateway itself.
 4. **No sandbox.** With memory off, the agent wrote its own "memory" file, and in the next
    session searched the whole repository with `search_files` and `git` (its workspace was

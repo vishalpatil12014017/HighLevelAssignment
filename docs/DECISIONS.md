@@ -77,8 +77,9 @@ Each entry records what we chose, why, and what we rejected.
 ## D12. The runner owns the Hermes gateway lifecycle
 - `hermes chat` goes through one background gateway per eval root. The runner starts it
   before an experiment and stops it (`hermes gateway stop`) when the experiment ends.
-- **Why:** in the spike a gateway outlived its idle timeout, and a gateway started before
-  new profiles existed refused them. Relying on Hermes to clean up would leak processes.
+- **Why:** a gateway started before new profiles existed refused them until restarted, and
+  an idle gateway otherwise lingers about 10 minutes after the last trial. Stopping it
+  explicitly makes each experiment start and end in a known state.
 
 ## D13. Trial workspaces live outside the repository
 - Each trial's working directory is created under the system temp folder, not in the repo.
