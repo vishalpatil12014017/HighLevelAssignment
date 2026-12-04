@@ -75,7 +75,7 @@ export class RunScheduler implements OnModuleInit {
    * can start straight away.
    */
   private async execute(runId: string, signal: AbortSignal): Promise<void> {
-    let outcome: { status: RunStatus; error?: string } = { status: 'failed' };
+    let outcome: { status: RunStatus; error?: string };
     try {
       const run = await this.prisma.run.findUniqueOrThrow({ where: { id: runId } });
       const snapshot = RunSnapshotSchema.parse(run.snapshot);

@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Lint, types, tests, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # Also builds the shared package and generates the Prisma client (workspace postinstall).
+      - run: npm ci
+
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+
+      # Unit and end-to-end tests with a fake Hermes; tests that call real APIs are opt-in
+      # (RUN_LIVE_TESTS=1) and never run here, so no secrets are needed.
+      - run: npm run coverage
+
+      - run: npm run build

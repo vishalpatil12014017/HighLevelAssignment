@@ -297,6 +297,23 @@ Each entry records what we chose, why, and what we rejected.
 - With `SERVE_UI=1` (set by `npm start`) NestJS serves the built Vue app with an SPA fallback.
 - **Why:** one process, one port, no dev server — simplest to run and closest to a deployment.
 
+## D51. ESLint + Prettier, with type-aware rules for the backend
+- ESLint 10 flat config (typescript-eslint, eslint-plugin-vue, eslint-config-prettier);
+  `no-floating-promises` and related rules on backend and shared code. Prettier for formatting.
+- Excluded from formatting: the evaluation catalog, fixtures, migrations and Markdown docs.
+- **Why:** unhandled promises are the most likely real bug in a process-orchestrating backend;
+  the catalog must stay byte-for-byte as authored because it is the agents' input.
+
+## D52. Coverage floors instead of targets
+- Backend and shared fail below a floor set just under the measured numbers; frontend is
+  reported only (pages have no tests yet — a known limit).
+- **Why:** prevents silent regressions without rewarding tests written for the number.
+
+## D53. CI on GitHub Actions without secrets
+- Lint, format check, type-check, tests with coverage, build on every push and pull request.
+- **Why:** reviewers see the state of the code at a glance; live API tests stay opt-in, so CI
+  needs no keys and costs nothing.
+
 ## Assumptions
 - A1. The reviewer has an API key for at least one supported provider.
 - A2. Runs happen on one machine; no multi-user auth is needed.

@@ -37,6 +37,8 @@ const cancelOpen = ref(false);
 const inProgress = computed(() => ['queued', 'running'].includes(run.data.value?.status ?? ''));
 const { live } = useRunStream(() => props.id, inProgress);
 
+/** Trial counts by status, indexable by any status key used in the STATUS table. */
+const counts = computed<Record<string, number>>(() => run.data.value?.counts ?? {});
 const total = computed(() => run.data.value?.trials.length ?? 0);
 const done = computed(() => {
   const c = run.data.value?.counts;
@@ -66,26 +68,36 @@ async function confirmCancel(): Promise<void> {
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div>
         <p class="text-sm text-muted-foreground">
-          <RouterLink v-if="experiment.data.value" :to="{ name: 'experiment', params: { id: experiment.data.value.id } }" class="hover:underline">
+          <RouterLink
+            v-if="experiment.data.value"
+            :to="{ name: 'experiment', params: { id: experiment.data.value.id } }"
+            class="hover:underline"
+          >
             {{ experiment.data.value.name }}
           </RouterLink>
         </p>
         <h1 class="flex items-center gap-3 text-2xl font-semibold">
           Run <StatusBadge :status="run.data.value.status" />
-          <Badge v-if="live" variant="outline" class="gap-1"><span class="size-2 animate-pulse rounded-full" style="background: var(--status-good)" />Live</Badge>
+          <Badge v-if="live" variant="outline" class="gap-1"
+            ><span class="size-2 animate-pulse rounded-full" style="background: var(--status-good)" />Live</Badge
+          >
         </h1>
         <p class="text-sm text-muted-foreground">
-          Started {{ dateTime(run.data.value.startedAt ?? run.data.value.createdAt) }} ·
-          {{ done }} / {{ total }} trials done · cost so far {{ usd(run.data.value.totalCostUsd) }}
+          Started {{ dateTime(run.data.value.startedAt ?? run.data.value.createdAt) }} · {{ done }} / {{ total }} trials
+          done · cost so far {{ usd(run.data.value.totalCostUsd) }}
           <span v-if="run.data.value.hermesVersion"> · {{ run.data.value.hermesVersion }}</span>
         </p>
       </div>
       <Dialog v-if="inProgress" v-model:open="cancelOpen">
-        <DialogTrigger as-child><Button variant="outline"><Square /> Cancel run</Button></DialogTrigger>
+        <DialogTrigger as-child
+          ><Button variant="outline"><Square /> Cancel run</Button></DialogTrigger
+        >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Cancel this run?</DialogTitle>
-            <DialogDescription>Running trials are stopped and queued ones are skipped. Finished trials are kept.</DialogDescription>
+            <DialogDescription
+              >Running trials are stopped and queued ones are skipped. Finished trials are kept.</DialogDescription
+            >
           </DialogHeader>
           <DialogFooter>
             <DialogClose as-child><Button variant="outline">Keep running</Button></DialogClose>
@@ -99,13 +111,28 @@ async function confirmCancel(): Promise<void> {
 
     <!-- Progress -->
     <div class="flex flex-wrap gap-4 text-sm" aria-label="Trials by status">
-      <span v-for="(look, status) in STATUS" v-show="(run.data.value.counts as Record<string, number>)[status]" :key="status" class="flex items-center gap-1.5">
-        <component :is="look.icon" class="size-4" :style="{ color: look.color }" :class="{ 'animate-spin': look.spin }" aria-hidden="true" />
-        {{ (run.data.value.counts as Record<string, number>)[status] }} {{ look.label.toLowerCase() }}
+      <span v-for="(look, status) in STATUS" v-show="counts[status]" :key="status" class="flex items-center gap-1.5">
+        <component
+          :is="look.icon"
+          class="size-4"
+          :style="{ color: look.color }"
+          :class="{ 'animate-spin': look.spin }"
+          aria-hidden="true"
+        />
+        {{ counts[status] }} {{ look.label.toLowerCase() }}
       </span>
     </div>
-    <div class="h-2 w-full overflow-hidden rounded-full bg-muted" role="progressbar" :aria-valuenow="done" :aria-valuemax="total" aria-label="Run progress">
-      <div class="h-full rounded-full bg-primary transition-all" :style="{ width: `${total ? (done / total) * 100 : 0}%` }" />
+    <div
+      class="h-2 w-full overflow-hidden rounded-full bg-muted"
+      role="progressbar"
+      :aria-valuenow="done"
+      :aria-valuemax="total"
+      aria-label="Run progress"
+    >
+      <div
+        class="h-full rounded-full bg-primary transition-all"
+        :style="{ width: `${total ? (done / total) * 100 : 0}%` }"
+      />
     </div>
 
     <!-- Report -->
@@ -119,7 +146,8 @@ async function confirmCancel(): Promise<void> {
           <CardDescription>Is {{ c.candidate }} better than the baseline {{ c.baseline }}?</CardDescription>
           <CardTitle class="flex flex-wrap items-center gap-3">
             <span class="flex items-center gap-2">
-              <ConfigDot :index="configIndex.get(c.candidate) ?? 1" :label="c.candidate" /> {{ configName(c.candidate) }}
+              <ConfigDot :index="configIndex.get(c.candidate) ?? 1" :label="c.candidate" />
+              {{ configName(c.candidate) }}
               <span class="text-muted-foreground">vs</span>
               <ConfigDot :index="configIndex.get(c.baseline) ?? 0" :label="c.baseline" /> {{ configName(c.baseline) }}
             </span>
@@ -129,12 +157,18 @@ async function confirmCancel(): Promise<void> {
         <CardContent class="space-y-3">
           <p class="text-sm">
             Pass rate difference <strong>{{ points(c.passRateDiff) }}</strong>
-            <template v-if="c.passRateDiffCi">(95% CI {{ points(c.passRateDiffCi.low) }} to {{ points(c.passRateDiffCi.high) }})</template>
-            · {{ pValue(c.pValue) }} · over {{ c.pairedTasks }} tasks:
-            {{ c.tasksBetter }} better, {{ c.tasksWorse }} worse, {{ c.tasksTied }} tied.
-            Mean score difference {{ points(c.scoreDiff) }}.
+            <template v-if="c.passRateDiffCi"
+              >(95% CI {{ points(c.passRateDiffCi.low) }} to {{ points(c.passRateDiffCi.high) }})</template
+            >
+            · {{ pValue(c.pValue) }} · over {{ c.pairedTasks }} tasks: {{ c.tasksBetter }} better,
+            {{ c.tasksWorse }} worse, {{ c.tasksTied }} tied. Mean score difference {{ points(c.scoreDiff) }}.
           </p>
-          <CiScale :diff="c.passRateDiff" :low="c.passRateDiffCi?.low ?? null" :high="c.passRateDiffCi?.high ?? null" :label="`${c.candidate} − ${c.baseline}`" />
+          <CiScale
+            :diff="c.passRateDiff"
+            :low="c.passRateDiffCi?.low ?? null"
+            :high="c.passRateDiffCi?.high ?? null"
+            :label="`${c.candidate} − ${c.baseline}`"
+          />
           <ul v-if="c.notes.length" class="list-disc pl-5 text-xs text-muted-foreground">
             <li v-for="note in c.notes" :key="note">{{ note }}</li>
           </ul>
@@ -144,10 +178,21 @@ async function confirmCancel(): Promise<void> {
       <Card>
         <CardHeader>
           <CardTitle>Per configuration</CardTitle>
-          <CardDescription>Error and timeout count as failures; cancelled trials and broken scorers are excluded.</CardDescription>
+          <CardDescription
+            >Error and timeout count as failures; cancelled trials and broken scorers are excluded.</CardDescription
+          >
         </CardHeader>
         <CardContent class="space-y-4">
-          <PassRateBars :items="report.data.value.configs.map((c) => ({ label: c.label, name: c.name, passRate: c.passRate, ci: c.passRateCi }))" />
+          <PassRateBars
+            :items="
+              report.data.value.configs.map((c) => ({
+                label: c.label,
+                name: c.name,
+                passRate: c.passRate,
+                ci: c.passRateCi,
+              }))
+            "
+          />
           <Table>
             <TableHeader>
               <TableRow>
@@ -163,14 +208,34 @@ async function confirmCancel(): Promise<void> {
             </TableHeader>
             <TableBody>
               <TableRow v-for="(c, i) in report.data.value.configs" :key="c.configId">
-                <TableCell><span class="flex items-center gap-2"><ConfigDot :index="i" :label="c.label" />{{ c.name }}</span></TableCell>
-                <TableCell class="text-right tabular-nums">{{ pct(c.passRate) }} <span class="text-xs text-muted-foreground">({{ c.trials.counted }})</span></TableCell>
-                <TableCell class="text-right tabular-nums">{{ c.passRateCi ? `${pct(c.passRateCi.low)}–${pct(c.passRateCi.high)}` : '—' }}</TableCell>
-                <TableCell class="text-right tabular-nums">{{ c.meanScore === null ? '—' : c.meanScore.toFixed(2) }}</TableCell>
-                <TableCell class="text-right tabular-nums">{{ c.statusCounts.error }} / {{ c.statusCounts.timeout }}</TableCell>
+                <TableCell
+                  ><span class="flex items-center gap-2"
+                    ><ConfigDot :index="i" :label="c.label" />{{ c.name }}</span
+                  ></TableCell
+                >
+                <TableCell class="text-right tabular-nums"
+                  >{{ pct(c.passRate) }}
+                  <span class="text-xs text-muted-foreground">({{ c.trials.counted }})</span></TableCell
+                >
+                <TableCell class="text-right tabular-nums">{{
+                  c.passRateCi ? `${pct(c.passRateCi.low)}–${pct(c.passRateCi.high)}` : '—'
+                }}</TableCell>
+                <TableCell class="text-right tabular-nums">{{
+                  c.meanScore === null ? '—' : c.meanScore.toFixed(2)
+                }}</TableCell>
+                <TableCell class="text-right tabular-nums"
+                  >{{ c.statusCounts.error }} / {{ c.statusCounts.timeout }}</TableCell
+                >
                 <TableCell class="text-right tabular-nums">{{ duration(c.medianDurationMs) }}</TableCell>
-                <TableCell class="text-right tabular-nums">{{ usd(c.cost.agentUsd) }} + {{ usd(c.cost.judgeUsd) }}</TableCell>
-                <TableCell class="text-right tabular-nums">{{ usd(c.cost.perTrialUsd) }}<span v-if="c.cost.unpricedTrials" class="text-xs text-muted-foreground"> ({{ c.cost.unpricedTrials }} unpriced)</span></TableCell>
+                <TableCell class="text-right tabular-nums"
+                  >{{ usd(c.cost.agentUsd) }} + {{ usd(c.cost.judgeUsd) }}</TableCell
+                >
+                <TableCell class="text-right tabular-nums"
+                  >{{ usd(c.cost.perTrialUsd)
+                  }}<span v-if="c.cost.unpricedTrials" class="text-xs text-muted-foreground">
+                    ({{ c.cost.unpricedTrials }} unpriced)</span
+                  ></TableCell
+                >
               </TableRow>
             </TableBody>
           </Table>
@@ -180,14 +245,18 @@ async function confirmCancel(): Promise<void> {
       <Card>
         <CardHeader>
           <CardTitle>Per task</CardTitle>
-          <CardDescription>Pass rate per task. Tasks where the configurations differ are listed first — start there.</CardDescription>
+          <CardDescription
+            >Pass rate per task. Tasks where the configurations differ are listed first — start there.</CardDescription
+          >
         </CardHeader>
         <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Task</TableHead>
-                <TableHead v-for="c in report.data.value.configs" :key="c.label" class="text-right">{{ c.label }}</TableHead>
+                <TableHead v-for="c in report.data.value.configs" :key="c.label" class="text-right">{{
+                  c.label
+                }}</TableHead>
                 <TableHead />
               </TableRow>
             </TableHeader>
@@ -211,8 +280,15 @@ async function confirmCancel(): Promise<void> {
       <CardHeader class="flex flex-row items-center justify-between">
         <CardTitle>Trials</CardTitle>
         <div class="flex gap-1" role="group" aria-label="Filter trials">
-          <Button size="sm" :variant="trialFilter === 'all' ? 'secondary' : 'ghost'" @click="trialFilter = 'all'">All</Button>
-          <Button size="sm" :variant="trialFilter === 'problems' ? 'secondary' : 'ghost'" @click="trialFilter = 'problems'">Not passed</Button>
+          <Button size="sm" :variant="trialFilter === 'all' ? 'secondary' : 'ghost'" @click="trialFilter = 'all'"
+            >All</Button
+          >
+          <Button
+            size="sm"
+            :variant="trialFilter === 'problems' ? 'secondary' : 'ghost'"
+            @click="trialFilter = 'problems'"
+            >Not passed</Button
+          >
         </div>
       </CardHeader>
       <CardContent>
@@ -239,7 +315,12 @@ async function confirmCancel(): Promise<void> {
               <TableCell class="text-right tabular-nums">{{ duration(t.durationMs) }}</TableCell>
               <TableCell class="text-right tabular-nums">{{ usd((t.costUsd ?? 0) + t.judgeCostUsd) }}</TableCell>
               <TableCell class="text-right">
-                <RouterLink v-if="t.status !== 'queued'" :to="{ name: 'trial', params: { id: t.id } }" class="text-sm underline-offset-4 hover:underline">Inspect</RouterLink>
+                <RouterLink
+                  v-if="t.status !== 'queued'"
+                  :to="{ name: 'trial', params: { id: t.id } }"
+                  class="text-sm underline-offset-4 hover:underline"
+                  >Inspect</RouterLink
+                >
               </TableCell>
             </TableRow>
           </TableBody>

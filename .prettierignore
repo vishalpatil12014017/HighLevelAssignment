@@ -1,0 +1,21 @@
+# Build output, dependencies, local data
+dist/
+coverage/
+node_modules/
+.data/
+package-lock.json
+apps/backend/src/generated/
+apps/backend/prisma/migrations/
+
+# Hand-written documentation keeps its own layout
+*.md
+
+# The evaluation catalog is authored data: tasks, their fixtures (exact agent inputs),
+# configs, experiments and skills are kept byte-for-byte as written.
+tasks/
+configs/
+experiments/
+skills/
+
+# The assignment brief
+*.pdf

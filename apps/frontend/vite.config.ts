@@ -25,6 +25,15 @@ export default defineConfig(({ mode }) => {
       // The browser only ever talks to the Vite origin; /api is forwarded to the NestJS backend.
       proxy: { '/api': { target: `http://localhost:${apiPort}`, changeOrigin: true } },
     },
-    test: { environment: 'jsdom', include: ['test/**/*.spec.ts'] },
+    test: {
+      environment: 'jsdom',
+      include: ['test/**/*.spec.ts'],
+      coverage: {
+        provider: 'v8',
+        include: ['src/**/*.{ts,vue}'],
+        exclude: ['src/components/ui/**'], // generated shadcn-vue components
+        reporter: ['text-summary', 'json-summary', 'html'],
+      },
+    },
   };
 });
