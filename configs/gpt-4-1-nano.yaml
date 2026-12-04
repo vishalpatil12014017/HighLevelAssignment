@@ -1,0 +1,12 @@
+# Created in the web app. Edit freely; changes are picked up by "Re-sync from YAML".
+name: GPT-4.1 Nano (OpenRouter)
+description: OpenAI GPT-4.1 Nano through OpenRouter, with file and terminal
+  tools. A small, cheap model, used as the weak baseline.
+provider: openrouter
+model: openai/gpt-4.1-nano
+toolsets:
+  - file
+  - terminal
+skills: []
+memory: false
+settings: {}

@@ -1,0 +1,9 @@
+name: "Model: GPT-4.1 Nano vs Sonnet 5.5"
+description: >-
+  Can the platform detect a real capability gap? A small, cheap OpenAI model (through
+  OpenRouter) against Claude Sonnet 5.5 on the core task set. Same tools, same tasks; only the
+  model changes.
+suite: core
+configs: [gpt-4-1-nano, sonnet] # the first config is the baseline (A)
+trialsPerTask: 3
+profileScope: trial
