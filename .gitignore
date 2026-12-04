@@ -34,3 +34,6 @@ tmp/
 # Local assistant tooling (never committed)
 .claude/
 CLAUDE.md
+
+# The assignment brief stays local (it is not ours to publish)
+/*.pdf
