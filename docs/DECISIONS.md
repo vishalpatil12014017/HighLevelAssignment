@@ -284,6 +284,19 @@ Each entry records what we chose, why, and what we rejected.
 - `PORT` (default 3000) is read by the backend and by the Vite proxy, from the environment or `.env`.
 - **Why:** a port clash on one machine must be fixable in one place.
 
+## D48. `npm run dev` and `npm start` are small Node scripts
+- `scripts/dev.mjs` and `scripts/start.mjs` run the setup check, migrations and the servers,
+  label the output, and stop only the processes they started.
+- **Rejected:** `concurrently` (extra dependency, no startup ordering), Docker (D2).
+
+## D49. The setup check blocks only on what would crash
+- Blocks: Node version, dependencies, busy ports. Warns: no `.env`, no API key, no Hermes.
+- **Why:** reviewers can browse the UI and past results even before Hermes or a key is set up.
+
+## D50. Production-style start serves the UI from the backend
+- With `SERVE_UI=1` (set by `npm start`) NestJS serves the built Vue app with an SPA fallback.
+- **Why:** one process, one port, no dev server — simplest to run and closest to a deployment.
+
 ## Assumptions
 - A1. The reviewer has an API key for at least one supported provider.
 - A2. Runs happen on one machine; no multi-user auth is needed.

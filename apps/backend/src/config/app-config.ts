@@ -30,6 +30,7 @@ const EnvSchema = z.object({
   RUNNER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(3),
   TRIAL_KILL_GRACE_SEC: z.coerce.number().int().min(0).max(600).default(30),
   KEEP_TRIAL_FILES: Flag,
+  SERVE_UI: Flag,
   CATALOG_DIR: z.string().min(1).optional(),
   CATALOG_SYNC_ON_START: z
     .enum(['0', '1', 'true', 'false'])
@@ -61,6 +62,8 @@ export class AppConfig {
   readonly runner: RunnerSettings;
   /** Where tasks/, configs/ and experiments/ live, and whether to import them at startup. */
   readonly catalog: { dir: string; syncOnStart: boolean };
+  /** When set (by `npm start`), the backend also serves the built web app from this folder. */
+  readonly uiDir: string | null;
   readonly #keys: Record<ProviderName, string | undefined>;
 
   constructor(env: NodeJS.ProcessEnv = process.env) {
@@ -81,6 +84,7 @@ export class AppConfig {
       killGraceSec: e.TRIAL_KILL_GRACE_SEC,
       keepTrialFiles: e.KEEP_TRIAL_FILES,
     };
+    this.uiDir = e.SERVE_UI ? path.join(REPO_ROOT, 'apps', 'frontend', 'dist') : null;
     this.catalog = {
       dir: path.resolve(e.CATALOG_DIR ?? REPO_ROOT),
       syncOnStart: e.CATALOG_SYNC_ON_START,

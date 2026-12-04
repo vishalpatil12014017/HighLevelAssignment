@@ -19,7 +19,7 @@ which configuration is better and how confident we can be in that result.
 | Show which config is better + confidence | Pass rate, mean score, bootstrap 95% CI on the difference, paired significance test |
 | Inspect an individual run | Run inspector: prompt, full event timeline (text, tool calls, tool results), scorer verdicts with reasons, tokens, cost, duration |
 | NestJS + Vue 3 + TypeScript | npm workspaces monorepo |
-| Runs locally with one command | `npm run dev` |
+| Runs locally with one command | `npm run dev` (dev servers) or `npm start` (built, one port) — see `docs/steps/08-one-command.md` |
 | Sample task set | ~12 mixed tasks shipped in `tasks/` |
 | Document assumptions | `docs/DECISIONS.md` + `docs/DESIGN.md` |
 

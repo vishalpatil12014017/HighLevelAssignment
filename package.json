@@ -11,9 +11,12 @@
     "node": "^22.18.0 || >=24.11.0"
   },
   "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "start": "node scripts/start.mjs",
+    "check": "node scripts/check-setup.mjs",
     "build": "npm run build -w @evals/shared && npm run build -w @evals/backend && npm run build -w @evals/frontend",
     "typecheck": "npm run build -w @evals/shared && npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present"
+    "test": "npm run test --workspaces --if-present && node --test \"scripts/*.test.mjs\""
   },
   "allowScripts": {
     "better-sqlite3@12.11.1": true,
