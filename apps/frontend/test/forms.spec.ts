@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import NewConfigPage from '../src/pages/NewConfigPage.vue';
 import NewExperimentPage from '../src/pages/NewExperimentPage.vue';
 import NewTaskPage from '../src/pages/NewTaskPage.vue';
+import { experimentDraft, resetExperimentDraft } from '../src/lib/experiment-draft';
 
 const PROVIDERS = {
   providers: [
@@ -52,14 +53,17 @@ function stubApi(): void {
       if (init?.method === 'POST') {
         const body = JSON.parse(String(init.body));
         posted.push({ url, body });
-        return Response.json({ id: 'new-id', suite: 'my-suite', task: 'x', ...body }, { status: 201 });
+        return Response.json(
+          { id: 'new-id', slug: 'created-slug', suite: 'my-suite', task: 'x', ...body },
+          { status: 201 },
+        );
       }
       return url in GET ? Response.json(GET[url]) : Response.json({ message: 'not found' }, { status: 404 });
     }),
   );
 }
 
-async function render(page: Component): Promise<VueWrapper> {
+async function render(page: Component, query: Record<string, string> = {}): Promise<VueWrapper> {
   stubApi();
   const stub = { render: () => null };
   const router = createRouter({
@@ -67,10 +71,12 @@ async function render(page: Component): Promise<VueWrapper> {
     routes: [
       { path: '/', name: 'page', component: page },
       { path: '/catalog', name: 'catalog', component: stub },
+      { path: '/experiments/new', name: 'new-experiment', component: stub },
+      { path: '/configs/new', name: 'new-config', component: stub },
       { path: '/experiments/:id', name: 'experiment', component: stub },
     ],
   });
-  await router.push('/');
+  await router.push({ path: '/', query });
   await router.isReady();
   const wrapper = mount(page, {
     global: { plugins: [router, [VueQueryPlugin, { queryClient: new QueryClient() }]] },
@@ -87,6 +93,7 @@ async function submit(wrapper: VueWrapper): Promise<void> {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  resetExperimentDraft();
   document.body.innerHTML = '';
 });
 
@@ -225,5 +232,34 @@ describe('New experiment form: judge picker', () => {
     await wrapper.find('#judge-model').setValue('openai/gpt-5');
     await submit(wrapper);
     expect(posted[0]!.body).toMatchObject({ judge: { provider: 'openrouter', model: 'openai/gpt-5' } });
+  });
+});
+
+describe('New experiment → New configuration → back', () => {
+  it('links to New configuration and keeps what was filled in', async () => {
+    const wrapper = await render(NewExperimentPage);
+    await wrapper.find('#name').setValue('Haiku vs GPT-5');
+    await wrapper.find('#suite').setValue('core');
+    const link = wrapper.findAll('a').find((a) => a.text().includes('New configuration'))!;
+    expect(link.attributes('href')).toBe('/configs/new?return=new-experiment');
+    wrapper.unmount();
+
+    // Back from the configuration form with the new configuration: the form is as it was, and
+    // the new configuration is ticked.
+    const back = await render(NewExperimentPage, { added: 'sonnet' });
+    expect((back.find('#name').element as HTMLInputElement).value).toBe('Haiku vs GPT-5');
+    expect((back.find('#suite').element as HTMLSelectElement).value).toBe('core');
+    expect(experimentDraft.picked).toEqual(['sonnet']);
+  });
+
+  it('returns to New experiment after creating a configuration from there', async () => {
+    const wrapper = await render(NewConfigPage, { return: 'new-experiment' });
+    await wrapper.find('#name').setValue('GPT-5');
+    await wrapper.find('#agent-provider').setValue('openrouter');
+    await wrapper.find('#agent-model').setValue('openai/gpt-5');
+    await submit(wrapper);
+    const router = wrapper.vm.$router;
+    expect(router.currentRoute.value.name).toBe('new-experiment');
+    expect(router.currentRoute.value.query).toEqual({ added: 'created-slug' });
   });
 });

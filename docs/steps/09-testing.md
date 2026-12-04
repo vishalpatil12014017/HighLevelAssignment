@@ -10,7 +10,7 @@
 | `npm run coverage` | All tests with coverage reports (`apps/*/coverage`, `packages/shared/coverage`) and minimums |
 | `RUN_LIVE_TESTS=1 …` | Opt-in tests against the real Hermes and the real judge API (cost a few cents) |
 
-## The test suite (155 tests + 2 opt-in live tests)
+## The test suite (157 tests + 2 opt-in live tests)
 | Layer | What is covered |
 |---|---|
 | Shared schemas (12) | Scorer definitions: defaults, invalid regex, unsafe file paths, unknown types; slugs; create-config and create-task bodies |
@@ -20,7 +20,7 @@
 | Runner units | Lanes, pool, event parsing, profile config, Hermes provider names (`openai` → `openai-api`, custom endpoint as a named provider), integrity check, cancel before start |
 | Catalog (≈20) | Sync create/update/archive, invalid files, API validation; creating configs and tasks from the app (D58); **every sample task fails when the agent does nothing and passes with its reference solution** |
 | Providers (≈8) | Model lists per provider, availability, keys never returned, judge refuses unavailable providers |
-| Frontend (16) | Formatting helpers; both charts' accessible descriptions and geometry; the three forms (new configuration, new task, judge picker) rendered, filled in and submitted, checking the exact request body |
+| Frontend (18) | Formatting helpers; both charts' accessible descriptions and geometry; the three forms (new configuration, new task, judge picker) rendered, filled in and submitted, checking the exact request body; the round trip from New experiment to New configuration and back |
 | Scripts (6) | Setup check: `.env` parsing, Node version rule, port detection (including a loopback-only listener), blocking vs warning |
 | Live, opt-in (2) | Real judge grades a right and a wrong answer; real Hermes runs two trials in parallel |
 

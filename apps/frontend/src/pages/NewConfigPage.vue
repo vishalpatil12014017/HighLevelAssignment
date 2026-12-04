@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { slugify } from '@evals/shared';
 import { computed, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { useCreateConfig, useProviders, useSkills } from '@/api/queries';
 import ModelPicker from '@/components/ModelPicker.vue';
 import ProblemsAlert from '@/components/ProblemsAlert.vue';
@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { REASONING_LEVELS, selectClass, TOOLSETS } from '@/lib/form';
 
+const route = useRoute();
 const router = useRouter();
 const providers = useProviders();
 const skills = useSkills();
@@ -35,7 +36,7 @@ function toggle(list: string[], value: string): string[] {
 }
 
 async function submit(): Promise<void> {
-  await create.mutateAsync({
+  const created = await create.mutateAsync({
     name: name.value.trim(),
     description: description.value.trim(),
     provider: provider.value,
@@ -48,7 +49,12 @@ async function submit(): Promise<void> {
       ...(reasoning.value ? { reasoning: reasoning.value as (typeof REASONING_LEVELS)[number] } : {}),
     },
   });
-  await router.push({ name: 'catalog', query: { tab: 'configs' } });
+  // Opened from New experiment: go back there with the new configuration ticked.
+  if (route.query.return === 'new-experiment') {
+    await router.push({ name: 'new-experiment', query: { added: created.slug } });
+  } else {
+    await router.push({ name: 'catalog', query: { tab: 'configs' } });
+  }
 }
 </script>
 

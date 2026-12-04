@@ -13,6 +13,7 @@ set up without editing YAML by hand. Decisions: D58–D63.
 | **New configuration** form (model, tools, skills, memory, max turns, reasoning) | Catalog page → `/configs/new` |
 | **New task** form (suite, prompt, time limit, tags, files, scorer cards for all 6 types) | Catalog page → `/tasks/new` |
 | **Judge picker** on New experiment, defaulting to `JUDGE_PROVIDER`/`JUDGE_MODEL` | `/experiments/new` |
+| **New configuration** link on New experiment: after creating it you return to the experiment form, with what you typed kept and the new configuration ticked | `NewExperimentPage.vue`, `lib/experiment-draft.ts` |
 | Server listens on 127.0.0.1 by default (`HOST` to change); the setup check probes loopback too | `main.ts`, `app-config.ts`, `scripts/check-setup.mjs` |
 
 ## Setting up providers (`.env`)
@@ -93,7 +94,7 @@ the screenshots.
 | `test/runner/runner-units.spec.ts` | `openai` → `openai-api`; custom endpoint written as a named provider with `key_env`, no `--api-key` |
 | `test/app-config.spec.ts` | `HOST` default, availability rules, custom URL validation |
 | `apps/frontend/test/scorer-form.spec.ts` | Every scorer card builds a definition the shared schema accepts; slugs |
-| `apps/frontend/test/forms.spec.ts` | The three forms rendered with a mocked API: unavailable providers greyed out, model suggestions with prices, models without tools hidden for agents (and a warning when typed) but shown for the judge, exact request bodies (new config, new suite + judged task with reference file, task in an existing suite, default and changed judge) |
+| `apps/frontend/test/forms.spec.ts` | The three forms rendered with a mocked API: unavailable providers greyed out, model suggestions with prices, models without tools hidden for agents (and a warning when typed) but shown for the judge, the round trip New experiment → New configuration → back, exact request bodies (new config, new suite + judged task with reference file, task in an existing suite, default and changed judge) |
 | `packages/shared/test/catalog.spec.ts` | Slugs; create bodies need exactly one of `suite`/`newSuite`; duplicate and unsafe fixture paths |
 | `test/catalog/sample-tasks.spec.ts` | Now checks that the samples are intact rather than exact totals, so tasks and configs added from the UI do not break it |
 

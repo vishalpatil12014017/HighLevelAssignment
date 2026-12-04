@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { Plus } from '@lucide/vue';
+import { computed, toRefs, watch } from 'vue';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useConfigs, useCreateExperiment, useProviders, useSuites } from '@/api/queries';
 import ConfigDot from '@/components/ConfigDot.vue';
 import ModelPicker from '@/components/ModelPicker.vue';
@@ -9,25 +10,25 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { experimentDraft, resetExperimentDraft } from '@/lib/experiment-draft';
 import { selectClass } from '@/lib/form';
 
+const route = useRoute();
 const router = useRouter();
 const suites = useSuites();
 const configs = useConfigs();
 const create = useCreateExperiment();
 const providers = useProviders();
 
-const name = ref('');
-const description = ref('');
-const suite = ref('');
-/** Configs in the order they were picked: the first is the baseline (A). */
-const picked = ref<string[]>([]);
-const trialsPerTask = ref(3);
-const profileScope = ref<'trial' | 'sequence'>('trial');
+// The form's values live in a draft that survives a detour to "New configuration" and back.
+const { name, description, suite, picked, trialsPerTask, profileScope, judgeProvider, judgeModel } =
+  toRefs(experimentDraft);
+
+// Coming back from "New configuration" (?added=<slug>): tick the configuration just created.
+const added = route.query.added;
+if (typeof added === 'string' && !picked.value.includes(added)) picked.value = [...picked.value, added];
 
 // The judge starts as the default from .env (JUDGE_PROVIDER / JUDGE_MODEL) and can be changed.
-const judgeProvider = ref('');
-const judgeModel = ref('');
 const defaultJudge = computed(() => providers.data.value?.defaultJudge);
 watch(
   defaultJudge,
@@ -57,6 +58,11 @@ function toggle(slug: string): void {
   picked.value = picked.value.includes(slug) ? picked.value.filter((s) => s !== slug) : [...picked.value, slug];
 }
 
+function cancel(): void {
+  resetExperimentDraft();
+  router.back();
+}
+
 async function submit(): Promise<void> {
   const created = await create.mutateAsync({
     name: name.value.trim(),
@@ -68,6 +74,7 @@ async function submit(): Promise<void> {
     // Only a changed judge is stored; otherwise the experiment follows the default in .env.
     ...(judgeChanged.value ? { judge: { provider: judgeProvider.value, model: judgeModel.value.trim() } } : {}),
   });
+  resetExperimentDraft();
   await router.push({ name: 'experiment', params: { id: created.id } });
 }
 </script>
@@ -120,7 +127,14 @@ async function submit(): Promise<void> {
             <span class="font-medium">{{ c.name }}</span>
             <span class="text-muted-foreground">{{ c.provider }}/{{ c.model }}</span>
           </label>
-          <p class="text-xs text-muted-foreground">Pick at least two.</p>
+          <p class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            Pick at least two. Need another model (for example from OpenRouter)? Create a configuration for it.
+            <Button as-child size="sm" variant="outline">
+              <RouterLink :to="{ name: 'new-config', query: { return: 'new-experiment' } }">
+                <Plus /> New configuration
+              </RouterLink>
+            </Button>
+          </p>
         </fieldset>
 
         <div class="grid gap-4 sm:grid-cols-2">
@@ -157,7 +171,7 @@ async function submit(): Promise<void> {
 
         <div class="flex gap-2">
           <Button type="submit" :disabled="!canSubmit || create.isPending.value">Create experiment</Button>
-          <Button type="button" variant="outline" @click="router.back()">Cancel</Button>
+          <Button type="button" variant="outline" @click="cancel">Cancel</Button>
         </div>
       </form>
     </CardContent>
