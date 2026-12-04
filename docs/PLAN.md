@@ -88,11 +88,14 @@ Six scorer types (details in `docs/steps/03-scoring.md`):
 
 ## 8. Statistics
 
+Details in `docs/steps/05-statistics.md`; endpoint `GET /api/runs/:id/report`.
+
 - Each task runs N times per config (default N = 3, configurable)
-- Per config: pass rate, mean score, cost, latency
-- Comparison A vs B: difference in pass rate with a **paired bootstrap 95% CI** (resampling tasks)
-- Significance: **McNemar / sign test** on paired task outcomes
-- Verdict shown as: *better / worse / no significant difference*, plus per-task breakdown
+- Per config: pass rate (Wilson 95% interval), mean score, cost, latency
+- Comparison vs baseline: per-task pass-rate difference with a **paired bootstrap 95% CI** (resampling tasks)
+- Significance: **paired sign-flip permutation test** on per-task differences
+- Verdict shown as: *better / worse / no significant difference*, plus per-task breakdown and a
+  note on the smallest difference the task set can detect
 
 ## 9. Build steps
 

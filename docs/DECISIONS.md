@@ -61,10 +61,16 @@ Each entry records what we chose, why, and what we rejected.
 - **File/command checks:** the most objective signal for coding/file tasks — run the tests.
 - A task can combine scorers; pass = all required scorers pass.
 
-## D9. Statistics: paired bootstrap CI + McNemar / sign test
+## D9. Statistics: paired bootstrap CI + paired permutation test (revised in Step 5)
 - **Why:** agents are non-deterministic, so one run per task proves nothing. Both configs run
   the *same* tasks, so a paired analysis removes task-difficulty noise. The bootstrap CI shows
   the size of the difference; the paired test shows whether it could be chance.
+- **Unit:** the task (repetitions averaged per task), paired by task between configs.
+- **Test:** sign-flip permutation test on per-task differences — exact for up to 16 tasks.
+  It replaced the planned McNemar / sign test: McNemar needs one yes/no per pair, which does not
+  fit 3 repetitions per task, and a sign test ignores effect sizes.
+- **Verdict:** from the 95% CI (entirely above 0 = better, below 0 = worse, otherwise no
+  significant difference). Fixed seed, so reports are reproducible.
 - **Rejected:** plain pass rates (no measure of confidence).
 
 ## D10. Experiments: three comparisons
@@ -219,6 +225,16 @@ Each entry records what we chose, why, and what we rejected.
 - On startup, runs left `queued`/`running` become `failed` ("interrupted"); their running trials
   become `error`, queued ones `cancelled`.
 - **Why:** nothing should show as running forever after a crash or restart.
+
+## D36. Which trials count in a comparison
+- Error and timeout = failure of that config. Excluded: cancelled, unfinished, and trials where
+  a scorer itself broke (shown as a separate count).
+- **Why:** a config that crashes is worse for users; a broken judge says nothing about the agent.
+
+## D37. Reports state their own power
+- Each comparison includes the smallest difference the task set would likely detect, and warns
+  when there are too few tasks to ever reach significance.
+- **Why:** "no significant difference" is easily misread as "the same"; the power note prevents that.
 
 ## Assumptions
 - A1. The reviewer has an API key for at least one supported provider.

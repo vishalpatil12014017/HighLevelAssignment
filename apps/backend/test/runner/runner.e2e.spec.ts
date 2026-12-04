@@ -124,6 +124,15 @@ describe('runner (fake Hermes)', () => {
     expect(existsSync(path.join(dir, 'trials', run.id))).toBe(false);
     expect(readdirSync(path.join(dir, 'hermes-root', 'profiles'))).toEqual(['warm']);
 
+    // The report endpoint summarises the same run.
+    const report = (await api().get(`/api/runs/${run.id}/report`).expect(200)).body;
+    expect(report.configs.map((c: { label: string; passRate: number }) => [c.label, c.passRate])).toEqual([
+      ['A', 3 / 7],
+      ['B', 3 / 7],
+    ]);
+    expect(report.comparisons[0]).toMatchObject({ baseline: 'A', candidate: 'B', pairedTasks: 7 });
+    expect(report.tasks).toHaveLength(7);
+
     // Provider package installed up front; gateway stopped before and after the run.
     const calls = readFileSync(path.join(dir, 'hermes-root', 'fake-calls.log'), 'utf8').trim().split('\n');
     expect(calls).toEqual(['gateway stop', '--version', 'pm install --extra anthropic', 'gateway stop']);

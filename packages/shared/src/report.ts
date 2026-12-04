@@ -1,0 +1,79 @@
+import type { TrialStatus } from './runs.js';
+
+export type Verdict = 'better' | 'worse' | 'no_significant_difference' | 'insufficient_data';
+
+export interface Interval {
+  low: number;
+  high: number;
+}
+
+/** How the numbers in a report were produced, so readers can check the method. */
+export interface ReportMethod {
+  unit: 'task';
+  confidence: number;
+  bootstrapResamples: number;
+  seed: number;
+  test: 'paired sign-flip permutation test on per-task pass-rate differences';
+  verdictRule: string;
+  failures: string;
+}
+
+export interface ConfigSummary {
+  configId: string;
+  label: string;
+  name: string;
+  provider: string;
+  model: string;
+  trials: {
+    total: number;
+    /** Trials that count toward pass rate (passed, failed, error, timeout). */
+    counted: number;
+    excluded: { cancelled: number; scorerError: number; unfinished: number };
+  };
+  statusCounts: Record<TrialStatus, number>;
+  passRate: number | null;
+  passRateCi: Interval | null;
+  meanScore: number | null;
+  cost: { agentUsd: number; judgeUsd: number; perTrialUsd: number | null; unpricedTrials: number };
+  medianDurationMs: number | null;
+}
+
+export interface TaskRow {
+  taskId: string;
+  slug: string;
+  name: string;
+  /** Pass rate per config label, over that config's counted repetitions. */
+  byConfig: Record<string, { passRate: number | null; counted: number }>;
+  /** True when the configs' pass rates on this task are not all equal. */
+  differs: boolean;
+}
+
+export interface Comparison {
+  baseline: string;
+  candidate: string;
+  pairedTasks: number;
+  /** Mean over tasks of (candidate pass rate - baseline pass rate). */
+  passRateDiff: number | null;
+  passRateDiffCi: Interval | null;
+  pValue: number | null;
+  scoreDiff: number | null;
+  scoreDiffCi: Interval | null;
+  tasksBetter: number;
+  tasksWorse: number;
+  tasksTied: number;
+  verdict: Verdict;
+  /** Smallest pass-rate difference this task set would likely detect (80% power, 5% level). */
+  minimumDetectableDiff: number | null;
+  notes: string[];
+}
+
+export interface RunReport {
+  runId: string;
+  runStatus: string;
+  /** True while the run is unfinished, or when it was cancelled or failed. */
+  partial: boolean;
+  method: ReportMethod;
+  configs: ConfigSummary[];
+  comparisons: Comparison[];
+  tasks: TaskRow[];
+}
