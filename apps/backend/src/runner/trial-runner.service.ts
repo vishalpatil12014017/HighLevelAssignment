@@ -4,6 +4,7 @@ import type { ModelPrice, ScoreResult, TrialStatus, TrialVerdict } from '@evals/
 import { AppConfig } from '../config/app-config.js';
 import { REPO_ROOT } from '../config/paths.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { withHomeAsTilde } from '../common/paths-for-display.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { costUsd, priceOf } from '../providers/pricing.js';
 import type { ProviderName } from '../providers/providers.js';
@@ -131,7 +132,7 @@ export class TrialRunner {
           exitCode: r?.exit_code ?? execution.exitCode,
           sessionId: r?.session_id || null,
           error: violation
-            ? `Integrity: the agent accessed the evaluation's own files, so this trial is excluded from results (${violation})`
+            ? `Integrity: the agent accessed the evaluation's own files, so this trial is excluded from results (${withHomeAsTilde(violation)})`
             : status === 'passed' || status === 'failed'
               ? null
               : trialError(execution),

@@ -85,7 +85,7 @@ async function confirmCancel(): Promise<void> {
         </h1>
         <p class="text-sm text-muted-foreground">
           Started {{ dateTime(run.data.value.startedAt ?? run.data.value.createdAt) }} · {{ done }} / {{ total }} trials
-          done · cost so far {{ usd(run.data.value.totalCostUsd) }}
+          done · {{ inProgress ? 'cost so far' : 'cost' }} {{ usd(run.data.value.totalCostUsd) }}
           <span v-if="run.data.value.hermesVersion"> · {{ run.data.value.hermesVersion }}</span>
         </p>
       </div>

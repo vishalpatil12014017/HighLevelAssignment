@@ -376,5 +376,27 @@ verdict holds up across those differences.
 
 ## Screenshots
 
-To be added: the experiments list, the report page of each final run (including the graded
-run's per-tier table), a trial inspector, and an invalid trial.
+Taken from the running app (`npm start`, http://localhost:3000) with headless Chrome.
+
+**The graded run's report** (experiment 1): the verdict with its 95% interval, pass rates per
+configuration, the per-difficulty table, and the per-task table, where each task shows how it is
+judged and the tasks that differ are listed first.
+
+![Graded run report](images/graded-run-report.png)
+
+**A failed trial**: Nano's incident report on the hard writing task, with the LLM judge's reasons
+(wrong start time, missing cause, a claim that is not in the log).
+
+![Failed trial with the judge's reasons](images/trial-failed-judged.png)
+
+**An invalid trial** (experiment 3): the agent searched the shared Hermes folder, so the
+integrity check excluded the trial from the results.
+
+![Invalid trial](images/trial-invalid.png)
+
+**The experiments** and **the graded suite in the catalog**, where every task shows its tier,
+how it is judged, and for benchmark tasks its source.
+
+![Experiments](images/experiments.png)
+
+![Graded suite in the catalog](images/catalog-graded.png)

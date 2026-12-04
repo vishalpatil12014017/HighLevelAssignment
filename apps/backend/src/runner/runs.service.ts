@@ -5,6 +5,7 @@ import { RunSnapshotSchema, TRIAL_STATUSES, type RunSnapshot, type TrialStatus }
 import { z } from 'zod';
 import { AppConfig } from '../config/app-config.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { withHomeAsTilde } from '../common/paths-for-display.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ModelListService } from '../providers/model-list.service.js';
 import { isProviderName, PROVIDER_NAMES } from '../providers/providers.js';
@@ -167,7 +168,12 @@ export class RunsService {
       ...rest,
       counts,
       totalCostUsd,
-      trials: trials.map((t) => ({ ...t, task: taskSlug.get(t.taskId), config: configLabel.get(t.agentConfigId) })),
+      trials: trials.map((t) => ({
+        ...t,
+        error: withHomeAsTilde(t.error),
+        task: taskSlug.get(t.taskId),
+        config: configLabel.get(t.agentConfigId),
+      })),
     };
   }
 
@@ -185,6 +191,7 @@ export class RunsService {
     const { run, ...rest } = trial;
     return {
       ...rest,
+      error: withHomeAsTilde(rest.error),
       runId: run.id,
       task: snapshot.tasks.find((t) => t.id === trial.taskId),
       config: snapshot.configs.find((c) => c.id === trial.agentConfigId),
