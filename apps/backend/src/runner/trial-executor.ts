@@ -63,6 +63,12 @@ export class TrialExecutor {
       this.config.runner.skillsDir,
     );
 
+    // A cancel can arrive while the workspace and profile were being prepared. An abort listener
+    // added after that would never fire, so check first and do not start Hermes at all.
+    if (signal.aborted) {
+      return { events: [], result: undefined, exitCode: null, stderrTail: '', endedBy: 'cancel', workspaceDir };
+    }
+
     const child = this.cli.chat(chatArgs(job.config, promptFile), workspaceDir, profileDir);
     const events: HermesEvent[] = [];
     let result: HermesEventOf<'result'> | undefined;
@@ -92,6 +98,7 @@ export class TrialExecutor {
     const timer = setTimeout(() => kill('timeout'), (job.task.timeoutSec + this.config.runner.killGraceSec) * 1000);
     const onAbort = (): void => kill('cancel');
     signal.addEventListener('abort', onAbort, { once: true });
+    if (signal.aborted) onAbort(); // cancelled between the check above and adding the listener
 
     const exitCode = await new Promise<number | null>((resolve) => {
       child.on('error', (err) => {

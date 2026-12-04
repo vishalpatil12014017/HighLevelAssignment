@@ -70,7 +70,7 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
     await app.close();
     delete process.env.OPENROUTER_API_KEY;
     rmSync(dir, { recursive: true, force: true });
-  });
+  }, 30_000);
 
   const api = () => request(app.getHttpServer());
   const startRun = async (options: SeedOptions): Promise<string> => {
