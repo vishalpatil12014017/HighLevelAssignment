@@ -1,0 +1,75 @@
+#!/usr/bin/env node
+// Test double for the Hermes CLI: prints scripted stream-json events.
+// The scenario is chosen by a "SCENARIO:<name>" marker in the prompt file.
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+const args = process.argv.slice(2);
+
+// Root-level commands are logged so tests can check what the runner asked Hermes to do.
+if (['--version', 'gateway', 'pm'].includes(args[0])) {
+  appendFileSync(path.join(process.env.HERMES_HOME, 'fake-calls.log'), `${args.join(' ')}\n`);
+  if (args[0] === '--version') console.log('Hermes Agent v0.0.0-fake');
+  process.exit(0);
+}
+
+const arg = (flag) => args[args.indexOf(flag) + 1];
+const prompt = readFileSync(arg('--query-file'), 'utf8');
+const scenario = /SCENARIO:(\w+)/.exec(prompt)?.[1] ?? 'ok';
+const emit = (event) => process.stdout.write(`${JSON.stringify({ ...event, timestamp: Date.now() })}\n`);
+const result = (text, extra = {}) =>
+  emit({
+    type: 'result',
+    session_id: 'fake-session',
+    exit_code: 0,
+    text,
+    tokens: { input: 1000, output: 10, total: 1010, cache_read: 600, cache_write: 300 },
+    duration_ms: 5,
+    ...extra,
+  });
+
+emit({ type: 'system', subtype: 'init', model: arg('-m') });
+switch (scenario) {
+  case 'ok':
+    emit({ type: 'text', text: '391' });
+    result('391');
+    break;
+  case 'tool': {
+    const file = path.join(process.cwd(), 'hello.txt');
+    emit({ type: 'tool_use', name: 'write_file', tool_call_id: 'call-1', input: { path: file, content: 'hello from hermes' } });
+    writeFileSync(file, 'hello from hermes');
+    emit({ type: 'tool_result', name: 'write_file', tool_call_id: 'call-1', output: '{"bytes_written": 17}' });
+    result('DONE');
+    break;
+  }
+  case 'garbage':
+    process.stdout.write('this line is not json\n');
+    result('391');
+    break;
+  case 'failed':
+    result('', { exit_code: 1, error: 'Billing or credits exhausted' });
+    break;
+  case 'crash':
+    process.stderr.write('boom: model unavailable\n');
+    process.exit(3);
+    break;
+  case 'hang':
+    setInterval(() => {}, 1000);
+    break;
+  case 'inspect': {
+    // Reports what the runner gave this process, so tests can check isolation.
+    const home = process.env.HERMES_HOME;
+    const envFile = readFileSync(path.join(home, '.env'), 'utf8');
+    result(
+      JSON.stringify({
+        envKeys: Object.keys(process.env).sort(),
+        hermesHome: home,
+        envFileKeys: envFile.split('\n').filter(Boolean).map((line) => line.split('=')[0]),
+        config: JSON.parse(readFileSync(path.join(home, 'config.yaml'), 'utf8')),
+        cwd: process.cwd(),
+        args,
+      }),
+    );
+    break;
+  }
+}

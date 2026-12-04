@@ -88,7 +88,9 @@ Each entry records what we chose, why, and what we rejected.
 - **Why:** the agent's file and terminal tools run with the user's permissions. In the spike
   the agent searched the repository it happened to sit in. Keeping workspaces elsewhere
   (and giving each trial only its own key) limits what it can reach.
-- **Open:** a real sandbox (e.g. a container terminal backend) — decided in Step 4.
+- **Decided in Step 4:** no OS sandbox for now. Mitigations: workspace outside the repo, filtered
+  environment, one API key per trial. A container sandbox (e.g. a Docker terminal backend) is
+  future work, listed in LIMITS.md.
 
 ## D14. Cost is computed from token counts
 - Hermes reports tokens but no price. The platform keeps a per-model price table and
@@ -171,6 +173,52 @@ Each entry records what we chose, why, and what we rejected.
 ## D27. Live API tests are opt-in
 - Tests that call real APIs run only with `RUN_LIVE_TESTS=1`. **Why:** normal test runs stay
   free and offline; live tests verify the real API contract when needed.
+
+## D28. A separate eval root for Hermes
+- `.data/hermes-root` holds Hermes' runtime and one profile per trial; `~/.hermes` is untouched.
+  Its config is locked down (no login borrowing, telemetry off, no update checks); a permanent
+  `warm` profile keeps the gateway in multi-profile mode.
+- Provider packages (e.g. the Anthropic SDK) are installed once before any trial.
+- **Why:** reproducible runs, no interference with the user's own Hermes, no install races.
+
+## D29. One run at a time; trials in parallel inside a run
+- `RUNNER_CONCURRENCY` (default 3) trials run in parallel; a second run is refused (409).
+- Trials are interleaved by repetition, task and config, so a cancelled run still compares fairly.
+- **Why:** all trials share one Hermes gateway that the runner starts and stops (D12).
+
+## D30. Profile scope is chosen per experiment
+- `trial` (default) = fresh profile per trial; `sequence` = one profile per config × repetition,
+  tasks in suite order, so memory carries over between tasks.
+- **Why:** with fresh profiles memory can only help inside one task, so a memory experiment would
+  show nothing. Both arms of an experiment use the same scope, so memory is the only difference.
+
+## D31. How Hermes is started
+- `--query-file` for the prompt (no shell interpretation), a filtered environment, its own process
+  group (a timeout or cancel kills everything it started), and the provider key only in the
+  profile's `.env`.
+- **Why:** Hermes reads API keys from its environment too; without filtering, a trial could use a
+  key it was not given.
+
+## D32. Trial statuses
+- `passed`/`failed` from the scorers; `error` for a crash or non-zero exit; `timeout`; `cancelled`.
+  Scorers still run on `error` trials so the inspector shows what did work.
+- **Why:** "the agent got it wrong" and "the run broke" are different findings and must not be mixed.
+
+## D33. Trial files are deleted after scoring
+- Workspace and profile are removed; events and scores stay in the database.
+  `KEEP_TRIAL_FILES=1` keeps them for debugging.
+- **Why:** a profile is ~7 MB; a 72-trial run would leave ~500 MB behind.
+
+## D34. A fake Hermes for tests, the real one opt-in
+- `test/runner/fake-hermes.mjs` prints scripted events; the real Hermes runs only with
+  `RUN_LIVE_TESTS=1`.
+- **Why:** crash, hang and garbage-output paths cannot be triggered reliably with a real model;
+  the fake makes them fast, free and deterministic.
+
+## D35. Interrupted runs are marked on restart
+- On startup, runs left `queued`/`running` become `failed` ("interrupted"); their running trials
+  become `error`, queued ones `cancelled`.
+- **Why:** nothing should show as running forever after a crash or restart.
 
 ## Assumptions
 - A1. The reviewer has an API key for at least one supported provider.

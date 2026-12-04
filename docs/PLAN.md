@@ -132,4 +132,9 @@ See `docs/steps/01-hermes-spike.md`. Summary:
 - Each trial runs in its own Hermes profile under a shared eval root (~7 MB, not 1.1 GB).
 - Toolsets (`-t`), skills (`-s` + profile skills dir) and memory (config) are controllable per trial.
 - The runner must manage the Hermes gateway process and compute cost from tokens.
-- Open for step 4: sandboxing the agent's terminal/file tools.
+- Sandboxing: decided in step 4 — mitigations instead of an OS sandbox (D13).
+
+## 12. Runner (step 4)
+
+See `docs/steps/04-runner.md`. API: start a run, get a run, cancel a run, get a trial.
+Profile scope per experiment (`trial` | `sequence`), 3 trials in parallel, one run at a time.

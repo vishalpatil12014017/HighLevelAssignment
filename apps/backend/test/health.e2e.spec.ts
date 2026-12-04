@@ -7,6 +7,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
 import { AppConfig } from '../src/config/app-config.js';
+import { createTestDatabase } from './helpers/test-db.js';
 
 describe('GET /api/health', () => {
   let app: INestApplication;
@@ -15,7 +16,7 @@ describe('GET /api/health', () => {
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(AppConfig)
-      .useValue(new AppConfig({ DATABASE_URL: `file:${path.join(dir, 'test.db')}` }))
+      .useValue(new AppConfig({ DATABASE_URL: createTestDatabase(dir) }))
       .compile();
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api');

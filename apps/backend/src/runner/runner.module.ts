@@ -1,0 +1,16 @@
+import { Module } from '@nestjs/common';
+import { ScoringModule } from '../scoring/scoring.module.js';
+import { HermesCli } from './hermes/hermes-cli.js';
+import { HermesRootService } from './hermes/hermes-root.service.js';
+import { RunScheduler } from './run-scheduler.service.js';
+import { RunsController } from './runs.controller.js';
+import { RunsService } from './runs.service.js';
+import { TrialExecutor } from './trial-executor.js';
+import { TrialRunner } from './trial-runner.service.js';
+
+@Module({
+  imports: [ScoringModule],
+  controllers: [RunsController],
+  providers: [HermesCli, HermesRootService, TrialExecutor, TrialRunner, RunScheduler, RunsService],
+})
+export class RunnerModule {}

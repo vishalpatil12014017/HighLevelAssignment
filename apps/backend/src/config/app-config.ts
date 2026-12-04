@@ -1,3 +1,4 @@
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
 import { PROVIDER_NAMES, type ProviderName } from '../providers/providers.js';
@@ -9,6 +10,11 @@ const OptionalSecret = z
   .optional()
   .transform((v) => (v ? v : undefined));
 
+const Flag = z
+  .enum(['0', '1', 'true', 'false'])
+  .optional()
+  .transform((v) => v === '1' || v === 'true');
+
 const EnvSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   DATABASE_URL: z.string().startsWith('file:').optional(),
@@ -17,7 +23,29 @@ const EnvSchema = z.object({
   ANTHROPIC_API_KEY: OptionalSecret,
   OPENROUTER_API_KEY: OptionalSecret,
   OPENAI_API_KEY: OptionalSecret,
+  HERMES_BIN: z.string().min(1).optional(),
+  HERMES_ROOT: z.string().min(1).optional(),
+  TRIAL_FILES_DIR: z.string().min(1).optional(),
+  SKILLS_DIR: z.string().min(1).optional(),
+  RUNNER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(3),
+  TRIAL_KILL_GRACE_SEC: z.coerce.number().int().min(0).max(600).default(30),
+  KEEP_TRIAL_FILES: Flag,
 });
+
+export interface RunnerSettings {
+  /** The `hermes` launcher. */
+  hermesBin: string;
+  /** Eval data root: shared runtime + one profile per trial (separate from ~/.hermes). */
+  hermesRoot: string;
+  /** Where trial workspaces are created (outside the repository, D13). */
+  trialFilesDir: string;
+  /** Custom skills that agent configurations can enable. */
+  skillsDir: string;
+  concurrency: number;
+  /** Extra seconds after a task's timeout before the trial is killed. */
+  killGraceSec: number;
+  keepTrialFiles: boolean;
+}
 
 /** Validated settings, read once at startup. Invalid values stop the app with a clear message. */
 export class AppConfig {
@@ -25,6 +53,7 @@ export class AppConfig {
   readonly databaseUrl: string;
   /** Default judge; an experiment may override it. */
   readonly judge: { provider: ProviderName; model: string };
+  readonly runner: RunnerSettings;
   readonly #keys: Record<ProviderName, string | undefined>;
 
   constructor(env: NodeJS.ProcessEnv = process.env) {
@@ -36,6 +65,15 @@ export class AppConfig {
     this.port = e.PORT;
     this.databaseUrl = e.DATABASE_URL ?? `file:${path.join(REPO_ROOT, '.data', 'evals.db')}`;
     this.judge = { provider: e.JUDGE_PROVIDER, model: e.JUDGE_MODEL };
+    this.runner = {
+      hermesBin: e.HERMES_BIN ?? path.join(homedir(), '.local', 'bin', 'hermes'),
+      hermesRoot: path.resolve(e.HERMES_ROOT ?? path.join(REPO_ROOT, '.data', 'hermes-root')),
+      trialFilesDir: path.resolve(e.TRIAL_FILES_DIR ?? path.join(tmpdir(), 'agent-evals')),
+      skillsDir: path.resolve(e.SKILLS_DIR ?? path.join(REPO_ROOT, 'skills')),
+      concurrency: e.RUNNER_CONCURRENCY,
+      killGraceSec: e.TRIAL_KILL_GRACE_SEC,
+      keepTrialFiles: e.KEEP_TRIAL_FILES,
+    };
     this.#keys = {
       anthropic: e.ANTHROPIC_API_KEY,
       openrouter: e.OPENROUTER_API_KEY,

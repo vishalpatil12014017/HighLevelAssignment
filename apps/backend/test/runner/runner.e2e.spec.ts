@@ -1,0 +1,234 @@
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { AppModule } from '../../src/app.module.js';
+import { AppConfig } from '../../src/config/app-config.js';
+import { PrismaService } from '../../src/prisma/prisma.service.js';
+import { waitForRun, type RunView } from '../helpers/runs.js';
+import { seedExperiment, type SeedOptions } from '../helpers/seed.js';
+import { createTestDatabase } from '../helpers/test-db.js';
+
+const FAKE_HERMES = path.resolve(import.meta.dirname, 'fake-hermes.mjs');
+const exact391 = [{ type: 'exact', expected: '391' }];
+
+describe('runner (fake Hermes)', () => {
+  let dir: string;
+  let app: INestApplication;
+  let prisma: PrismaService;
+
+  beforeEach(async () => {
+    dir = mkdtempSync(path.join(tmpdir(), 'evals-runner-'));
+    chmodSync(FAKE_HERMES, 0o755);
+    process.env.OPENROUTER_API_KEY = 'must-not-leak';
+    const config = new AppConfig({
+      DATABASE_URL: createTestDatabase(dir),
+      ANTHROPIC_API_KEY: 'test-anthropic-key',
+      HERMES_BIN: FAKE_HERMES,
+      HERMES_ROOT: path.join(dir, 'hermes-root'),
+      TRIAL_FILES_DIR: path.join(dir, 'trials'),
+      SKILLS_DIR: path.join(dir, 'skills'),
+      RUNNER_CONCURRENCY: '2',
+      TRIAL_KILL_GRACE_SEC: '0',
+    });
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(AppConfig)
+      .useValue(config)
+      .compile();
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('api');
+    await app.init();
+    prisma = app.get(PrismaService);
+  });
+
+  afterEach(async () => {
+    await app.close();
+    delete process.env.OPENROUTER_API_KEY;
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const api = () => request(app.getHttpServer());
+  const startRun = async (options: SeedOptions): Promise<string> => {
+    const experimentId = await seedExperiment(prisma, options);
+    const res = await api().post(`/api/experiments/${experimentId}/runs`).expect(202);
+    return res.body.id as string;
+  };
+  const trialOf = (run: RunView, task: string, config = 'A') => {
+    const trial = run.trials.find((t) => t.task === task && t.config === config);
+    if (!trial) throw new Error(`no trial for ${task}/${config}`);
+    return trial;
+  };
+  const trialDetail = async (id: string) => (await api().get(`/api/trials/${id}`).expect(200)).body;
+
+  it('runs every trial and records status, events, scores and cost', async () => {
+    // A profile left behind by an earlier run must be swept away.
+    mkdirSync(path.join(dir, 'hermes-root', 'profiles', 't-stale'), { recursive: true });
+    const runId = await startRun({
+      tasks: [
+        { slug: 'ok', prompt: 'SCENARIO:ok', scorers: exact391 },
+        {
+          slug: 'tool',
+          prompt: 'SCENARIO:tool',
+          scorers: [
+            { type: 'file', path: 'hello.txt', equals: 'hello from hermes' },
+            { type: 'tool_call', tool: 'write_file' },
+          ],
+        },
+        { slug: 'wrong', prompt: 'SCENARIO:ok', scorers: [{ type: 'exact', expected: '392' }] },
+        { slug: 'garbage', prompt: 'SCENARIO:garbage', scorers: exact391 },
+        { slug: 'failed', prompt: 'SCENARIO:failed', scorers: exact391 },
+        { slug: 'crash', prompt: 'SCENARIO:crash', scorers: exact391 },
+        { slug: 'hang', prompt: 'SCENARIO:hang', timeoutSec: 1, scorers: exact391 },
+      ],
+      configs: [
+        { slug: 'haiku', model: 'claude-haiku-5-5' },
+        { slug: 'sonnet', model: 'claude-sonnet-5-5' },
+      ],
+    });
+    const run = await waitForRun(app, runId);
+
+    expect(run.status).toBe('completed');
+    expect(run.hermesVersion).toBe('Hermes Agent v0.0.0-fake');
+    expect(run.counts).toMatchObject({ passed: 6, failed: 2, error: 4, timeout: 2, queued: 0, running: 0 });
+    expect(trialOf(run, 'tool').status).toBe('passed');
+    expect(trialOf(run, 'wrong').status).toBe('failed');
+    expect(trialOf(run, 'hang').status).toBe('timeout');
+
+    const ok = trialOf(run, 'ok');
+    const detail = await trialDetail(ok.id);
+    expect(detail.events.map((e: { type: string }) => e.type)).toEqual(['system', 'text', 'result']);
+    expect(detail.scores[0]).toMatchObject({ scorer: 'exact', passed: true });
+    expect(detail.task.prompt).toBe('SCENARIO:ok');
+    // 100 uncached + 600 cache read + 300 cache write input tokens, 10 output, at Haiku 5.5 prices
+    expect(ok.costUsd).toBeCloseTo((100 * 0.1 + 600 * 0.01 + 300 * 0.125 + 10 * 0.5) / 1e6, 12);
+
+    const garbage = await trialDetail(trialOf(run, 'garbage').id);
+    expect(garbage.events.map((e: { type: string }) => e.type)).toContain('unknown');
+    expect(trialOf(run, 'crash').error).toContain('boom: model unavailable');
+    expect(trialOf(run, 'failed').error).toContain('Billing');
+
+    // Trial files and per-trial profiles are cleaned up; the warm profile stays.
+    expect(existsSync(path.join(dir, 'trials', run.id))).toBe(false);
+    expect(readdirSync(path.join(dir, 'hermes-root', 'profiles'))).toEqual(['warm']);
+
+    // Provider package installed up front; gateway stopped before and after the run.
+    const calls = readFileSync(path.join(dir, 'hermes-root', 'fake-calls.log'), 'utf8').trim().split('\n');
+    expect(calls).toEqual(['gateway stop', '--version', 'pm install --extra anthropic', 'gateway stop']);
+  });
+
+  it('installs a provider package only once per Hermes version', async () => {
+    const options = {
+      tasks: [{ slug: 'ok', prompt: 'SCENARIO:ok', scorers: exact391 }],
+      configs: [{ slug: 'haiku' }],
+    };
+    await waitForRun(app, await startRun(options));
+    await waitForRun(app, await startRun(options));
+    const calls = readFileSync(path.join(dir, 'hermes-root', 'fake-calls.log'), 'utf8');
+    expect(calls.match(/pm install --extra anthropic/g)).toHaveLength(1);
+  });
+
+  it('gives Hermes a filtered environment and only its own key', async () => {
+    const run = await waitForRun(
+      app,
+      await startRun({
+        tasks: [{ slug: 'inspect', prompt: 'SCENARIO:inspect', scorers: [{ type: 'regex', pattern: '.' }] }],
+        configs: [{ slug: 'haiku', toolsets: ['file'], memoryEnabled: true }],
+      }),
+    );
+    const trial = await trialDetail(run.trials[0]!.id);
+    const seen = JSON.parse(trial.finalText);
+
+    expect(seen.envKeys).not.toContain('OPENROUTER_API_KEY');
+    expect(seen.envKeys).not.toContain('ANTHROPIC_API_KEY');
+    expect(seen.envFileKeys).toEqual(['ANTHROPIC_API_KEY']);
+    expect(seen.hermesHome).toBe(path.join(dir, 'hermes-root', 'profiles', `t-${trial.id}`));
+    expect(seen.cwd.startsWith(path.join(realpathSync(dir), 'trials'))).toBe(true);
+    expect(seen.config).toMatchObject({
+      model: { provider: 'anthropic', default: 'claude-haiku-5-5' },
+      memory: { memory_enabled: true },
+      auth: { adopt_external_logins: false },
+      agent: { run_budget_seconds: 30 },
+    });
+    expect(seen.args).toEqual(expect.arrayContaining(['-t', 'file', '--format', 'stream-json', '--source', 'tool']));
+  });
+
+  it('sequence scope shares one profile per config and repetition', async () => {
+    const inspect = { prompt: 'SCENARIO:inspect', scorers: [{ type: 'regex', pattern: '.' }] };
+    const run = await waitForRun(
+      app,
+      await startRun({
+        profileScope: 'sequence',
+        trialsPerTask: 2,
+        tasks: [
+          { slug: 'first', ...inspect },
+          { slug: 'second', ...inspect },
+        ],
+        configs: [{ slug: 'haiku' }],
+      }),
+    );
+    const homes = await Promise.all(
+      run.trials.map(async (t) => ({
+        repetition: t.repetition,
+        home: JSON.parse((await trialDetail(t.id)).finalText).hermesHome as string,
+      })),
+    );
+    const homesOf = (repetition: number) => [...new Set(homes.filter((h) => h.repetition === repetition).map((h) => h.home))];
+    expect(homesOf(1)).toHaveLength(1);
+    expect(homesOf(2)).toHaveLength(1);
+    expect(homesOf(1)[0]).not.toBe(homesOf(2)[0]);
+  });
+
+  it('cancels a running run', async () => {
+    const runId = await startRun({
+      trialsPerTask: 3,
+      tasks: [{ slug: 'hang', prompt: 'SCENARIO:hang', timeoutSec: 60, scorers: exact391 }],
+      configs: [{ slug: 'haiku' }],
+    });
+    for (let i = 0; i < 100; i++) {
+      const res = await api().get(`/api/runs/${runId}`).expect(200);
+      if (res.body.counts.running > 0) break;
+      await sleep(50);
+    }
+    await api().post(`/api/runs/${runId}/cancel`).expect(202);
+    const run = await waitForRun(app, runId);
+    expect(run.status).toBe('cancelled');
+    expect(run.counts.cancelled).toBe(3);
+  });
+
+  it('refuses to start when a provider key or skill is missing', async () => {
+    const experimentId = await seedExperiment(prisma, {
+      tasks: [{ slug: 'ok', prompt: 'SCENARIO:ok', scorers: exact391 }],
+      configs: [{ slug: 'or', provider: 'openrouter', model: 'some/model', skills: ['no-such-skill'] }],
+    });
+    const res = await api().post(`/api/experiments/${experimentId}/runs`).expect(400);
+    const problems = (res.body.problems as string[]).join('\n');
+    expect(problems).toContain('OPENROUTER_API_KEY is not set');
+    expect(problems).toContain('no-such-skill');
+  });
+
+  it('allows one run at a time and 404s unknown experiments', async () => {
+    const experimentId = await seedExperiment(prisma, {
+      tasks: [{ slug: 'hang', prompt: 'SCENARIO:hang', timeoutSec: 60, scorers: exact391 }],
+      configs: [{ slug: 'haiku' }],
+    });
+    const first = await api().post(`/api/experiments/${experimentId}/runs`).expect(202);
+    await api().post(`/api/experiments/${experimentId}/runs`).expect(409);
+    await api().post('/api/experiments/does-not-exist/runs').expect(409); // busy check comes first
+    await api().post(`/api/runs/${first.body.id}/cancel`).expect(202);
+    await waitForRun(app, first.body.id);
+    await api().post('/api/experiments/does-not-exist/runs').expect(404);
+  });
+});

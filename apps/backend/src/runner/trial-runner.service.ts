@@ -1,0 +1,175 @@
+import { rm } from 'node:fs/promises';
+import { Injectable, Logger } from '@nestjs/common';
+import type { ScoreResult, TrialStatus, TrialVerdict } from '@evals/shared';
+import { AppConfig } from '../config/app-config.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { costUsd, priceOf } from '../providers/pricing.js';
+import type { ProviderName } from '../providers/providers.js';
+import { ScoringService } from '../scoring/scoring.service.js';
+import type { ParsedLine } from './hermes/hermes-events.js';
+import { HermesRootService } from './hermes/hermes-root.service.js';
+import { TrialExecutor, type Execution, type TrialJob } from './trial-executor.js';
+
+export interface JudgeSettings {
+  provider: ProviderName;
+  model: string;
+}
+
+@Injectable()
+export class TrialRunner {
+  private readonly logger = new Logger(TrialRunner.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly executor: TrialExecutor,
+    private readonly scoring: ScoringService,
+    private readonly root: HermesRootService,
+    private readonly config: AppConfig,
+  ) {}
+
+  /** Runs one trial end to end and stores everything. Never throws: failures end up on the trial. */
+  async run(job: TrialJob, judge: JudgeSettings, signal: AbortSignal): Promise<void> {
+    const startedAt = new Date();
+    await this.prisma.trial.update({ where: { id: job.trialId }, data: { status: 'running', startedAt } });
+
+    let seq = 0;
+    const store = async (line: ParsedLine): Promise<void> => {
+      const at =
+        line.kind === 'event' && Number.isFinite(line.event.timestamp)
+          ? new Date(line.event.timestamp)
+          : new Date();
+      await this.prisma.trialEvent.create({
+        data: {
+          trialId: job.trialId,
+          seq: seq++,
+          type: line.kind === 'event' ? line.event.type : 'unknown',
+          payload: (line.kind === 'event' ? line.event : { raw: line.raw }) as Prisma.InputJsonValue,
+          at,
+        },
+      });
+    };
+
+    try {
+      const execution = await this.executor.execute(job, store, signal);
+      if (execution.endedBy === 'cancel') {
+        await this.finish(job.trialId, 'cancelled', 'Cancelled by user');
+        return;
+      }
+      const verdict = await this.scoring.scoreTrial(
+        job.task.scorers,
+        {
+          prompt: job.task.prompt,
+          finalText: execution.result?.text ?? '',
+          events: execution.events,
+          workspaceDir: execution.workspaceDir,
+        },
+        { judge },
+      );
+      await this.save(job, judge, execution, verdict, startedAt);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.error(`Trial ${job.trialId} failed: ${message}`);
+      await this.finish(job.trialId, 'error', `Runner error: ${message}`);
+    } finally {
+      await this.cleanup(job);
+    }
+  }
+
+  private async save(
+    job: TrialJob,
+    judge: JudgeSettings,
+    execution: Execution,
+    verdict: TrialVerdict,
+    startedAt: Date,
+  ): Promise<void> {
+    const r = execution.result;
+    const tokens = {
+      input: r?.tokens.input ?? 0,
+      output: r?.tokens.output ?? 0,
+      cacheRead: r?.tokens.cache_read ?? 0,
+      cacheWrite: r?.tokens.cache_write ?? 0,
+    };
+    const status = trialStatus(execution, verdict);
+    await this.prisma.$transaction([
+      this.prisma.score.createMany({
+        data: verdict.results.map((s) => ({
+          trialId: job.trialId,
+          scorer: s.scorer,
+          name: s.name,
+          required: s.required,
+          passed: s.passed,
+          value: s.value,
+          reason: s.reason,
+          ...(s.details ? { details: s.details as Prisma.InputJsonValue } : {}),
+        })),
+      }),
+      this.prisma.trial.update({
+        where: { id: job.trialId },
+        data: {
+          status,
+          finalText: r?.text ?? null,
+          exitCode: r?.exit_code ?? execution.exitCode,
+          sessionId: r?.session_id || null,
+          error: status === 'passed' || status === 'failed' ? null : trialError(execution),
+          inputTokens: tokens.input,
+          outputTokens: tokens.output,
+          cacheReadTokens: tokens.cacheRead,
+          cacheWriteTokens: tokens.cacheWrite,
+          costUsd: costUsd(priceOf(job.config.provider, job.config.model), tokens),
+          judgeCostUsd: judgeCost(verdict.results, judge),
+          durationMs: r?.duration_ms ?? Date.now() - startedAt.getTime(),
+          passed: status === 'passed',
+          score: verdict.score,
+          finishedAt: new Date(),
+        },
+      }),
+    ]);
+  }
+
+  private async finish(trialId: string, status: TrialStatus, error: string): Promise<void> {
+    await this.prisma.trial.update({ where: { id: trialId }, data: { status, error, finishedAt: new Date() } });
+  }
+
+  private async cleanup(job: TrialJob): Promise<void> {
+    if (this.config.runner.keepTrialFiles) return;
+    await rm(this.executor.trialDir(job), { recursive: true, force: true });
+    if (job.ownsProfile) await rm(this.root.profileDir(job.profileName), { recursive: true, force: true });
+  }
+}
+
+/** Killed for time -> timeout; no result or non-zero exit -> error; otherwise the scorers decide. */
+export function trialStatus(execution: Execution, verdict: TrialVerdict): TrialStatus {
+  if (execution.endedBy === 'timeout') return 'timeout';
+  const r = execution.result;
+  if (!r || r.exit_code !== 0) return /budget/i.test(r?.error ?? '') ? 'timeout' : 'error';
+  return verdict.passed ? 'passed' : 'failed';
+}
+
+function trialError(execution: Execution): string {
+  if (execution.endedBy === 'timeout') return 'Killed after exceeding the task timeout';
+  const r = execution.result;
+  if (r?.error) return r.error;
+  if (!r) {
+    return `Hermes exited with code ${execution.exitCode ?? 'none'} without a result. ${execution.stderrTail.trim()}`.trim();
+  }
+  return `Hermes exit code ${r.exit_code}`;
+}
+
+/** Judge cost is kept separate from agent cost, priced at the model that actually graded. */
+export function judgeCost(results: ScoreResult[], judge: JudgeSettings): number {
+  let total = 0;
+  for (const r of results) {
+    const usage = r.details?.usage as { inputTokens?: number; outputTokens?: number } | undefined;
+    if (r.scorer !== 'llm_judge' || !usage) continue;
+    const model = typeof r.details?.servedBy === 'string' ? r.details.servedBy : judge.model;
+    total +=
+      costUsd(priceOf(judge.provider, model), {
+        input: usage.inputTokens ?? 0,
+        output: usage.outputTokens ?? 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+      }) ?? 0;
+  }
+  return total;
+}

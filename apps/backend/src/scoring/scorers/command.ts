@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import type { ScorerOf } from '@evals/shared';
+import { killProcessGroup } from '../../common/process.js';
 import { check, type ScoreCheck, type TrialOutcome } from '../types.js';
 
 /** Keep only the last few KB of output; enough to explain a failure. */
@@ -37,7 +38,7 @@ export function scoreCommand(def: ScorerOf<'command'>, outcome: TrialOutcome): P
 
     const timer = setTimeout(() => {
       timedOut = true;
-      killGroup(child.pid);
+      killProcessGroup(child.pid);
     }, def.timeoutSec * 1000);
 
     child.on('error', (err) => {
@@ -58,13 +59,4 @@ export function scoreCommand(def: ScorerOf<'command'>, outcome: TrialOutcome): P
       );
     });
   });
-}
-
-function killGroup(pid: number | undefined): void {
-  if (pid === undefined) return;
-  try {
-    process.kill(-pid, 'SIGKILL');
-  } catch {
-    // already exited
-  }
 }

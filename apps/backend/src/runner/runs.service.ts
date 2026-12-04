@@ -1,0 +1,199 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { RunSnapshotSchema, TRIAL_STATUSES, type RunSnapshot, type TrialStatus } from '@evals/shared';
+import { z } from 'zod';
+import { AppConfig } from '../config/app-config.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { isProviderName, PROVIDER_NAMES, PROVIDERS } from '../providers/providers.js';
+import { RunScheduler } from './run-scheduler.service.js';
+
+@Injectable()
+export class RunsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly scheduler: RunScheduler,
+    private readonly config: AppConfig,
+  ) {}
+
+  async startRun(experimentId: string) {
+    if (this.scheduler.activeRunId) {
+      throw new ConflictException('Another run is in progress. Wait for it to finish or cancel it.');
+    }
+    const experiment = await this.prisma.experiment.findUnique({
+      where: { id: experimentId },
+      include: {
+        suite: { include: { tasks: { where: { archived: false }, orderBy: [{ position: 'asc' }, { slug: 'asc' }] } } },
+        configs: { include: { agentConfig: true }, orderBy: { position: 'asc' } },
+      },
+    });
+    if (!experiment) throw new NotFoundException(`Experiment ${experimentId} not found`);
+
+    const parsed = RunSnapshotSchema.safeParse({
+      experiment: {
+        id: experiment.id,
+        name: experiment.name,
+        trialsPerTask: experiment.trialsPerTask,
+        profileScope: experiment.profileScope,
+        judge: {
+          provider: experiment.judgeProvider ?? this.config.judge.provider,
+          model: experiment.judgeModel ?? this.config.judge.model,
+        },
+      },
+      tasks: experiment.suite.tasks.map((t) => ({
+        id: t.id,
+        slug: t.slug,
+        name: t.name,
+        position: t.position,
+        prompt: t.prompt,
+        timeoutSec: t.timeoutSec,
+        fixtures: t.fixtures,
+        scorers: t.scorers,
+      })),
+      configs: experiment.configs.map(({ label, agentConfig: c }) => ({
+        id: c.id,
+        slug: c.slug,
+        name: c.name,
+        label,
+        provider: c.provider,
+        model: c.model,
+        toolsets: c.toolsets,
+        skills: c.skills,
+        memoryEnabled: c.memoryEnabled,
+        settings: c.settings,
+      })),
+    });
+    if (!parsed.success) {
+      throw new BadRequestException({
+        message: 'The experiment definition is invalid',
+        problems: [z.prettifyError(parsed.error)],
+      });
+    }
+    const snapshot = parsed.data;
+    const problems = preflight(snapshot, this.config);
+    if (problems.length > 0) throw new BadRequestException({ message: 'The run cannot start', problems });
+
+    const run = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.run.create({
+        data: { experimentId, status: 'queued', snapshot: snapshot as unknown as Prisma.InputJsonValue },
+      });
+      await tx.trial.createMany({ data: trialRows(created.id, snapshot) });
+      return created;
+    });
+    this.scheduler.start(run.id);
+    return {
+      id: run.id,
+      status: run.status,
+      trials: snapshot.tasks.length * snapshot.configs.length * snapshot.experiment.trialsPerTask,
+    };
+  }
+
+  async getRun(id: string) {
+    const run = await this.prisma.run.findUnique({
+      where: { id },
+      include: {
+        trials: {
+          orderBy: [{ repetition: 'asc' }, { createdAt: 'asc' }],
+          select: {
+            id: true,
+            taskId: true,
+            agentConfigId: true,
+            repetition: true,
+            status: true,
+            passed: true,
+            score: true,
+            costUsd: true,
+            judgeCostUsd: true,
+            durationMs: true,
+            error: true,
+          },
+        },
+      },
+    });
+    if (!run) throw new NotFoundException(`Run ${id} not found`);
+    const snapshot = RunSnapshotSchema.parse(run.snapshot);
+    const taskSlug = new Map(snapshot.tasks.map((t) => [t.id, t.slug]));
+    const configLabel = new Map(snapshot.configs.map((c) => [c.id, c.label]));
+    const counts = Object.fromEntries(TRIAL_STATUSES.map((s) => [s, 0])) as Record<TrialStatus, number>;
+    let totalCostUsd = 0;
+    for (const t of run.trials) {
+      counts[t.status as TrialStatus] += 1;
+      totalCostUsd += (t.costUsd ?? 0) + t.judgeCostUsd;
+    }
+    const { snapshot: _snapshot, trials, ...rest } = run;
+    return {
+      ...rest,
+      counts,
+      totalCostUsd,
+      trials: trials.map((t) => ({ ...t, task: taskSlug.get(t.taskId), config: configLabel.get(t.agentConfigId) })),
+    };
+  }
+
+  async getTrial(id: string) {
+    const trial = await this.prisma.trial.findUnique({
+      where: { id },
+      include: {
+        run: { select: { id: true, snapshot: true } },
+        events: { orderBy: { seq: 'asc' } },
+        scores: { orderBy: { createdAt: 'asc' } },
+      },
+    });
+    if (!trial) throw new NotFoundException(`Trial ${id} not found`);
+    const snapshot = RunSnapshotSchema.parse(trial.run.snapshot);
+    const { run, ...rest } = trial;
+    return {
+      ...rest,
+      runId: run.id,
+      task: snapshot.tasks.find((t) => t.id === trial.taskId),
+      config: snapshot.configs.find((c) => c.id === trial.agentConfigId),
+    };
+  }
+
+  async cancel(id: string) {
+    const run = await this.prisma.run.findUnique({ where: { id }, select: { status: true } });
+    if (!run) throw new NotFoundException(`Run ${id} not found`);
+    if (!this.scheduler.cancel(id)) throw new ConflictException(`Run is not in progress (status: ${run.status})`);
+    return { id, status: 'cancelling' };
+  }
+}
+
+/** One trial per repetition × task × config. */
+export function trialRows(runId: string, snapshot: RunSnapshot) {
+  const rows: Array<{ runId: string; taskId: string; agentConfigId: string; repetition: number }> = [];
+  for (let repetition = 1; repetition <= snapshot.experiment.trialsPerTask; repetition++) {
+    for (const task of snapshot.tasks) {
+      for (const config of snapshot.configs) {
+        rows.push({ runId, taskId: task.id, agentConfigId: config.id, repetition });
+      }
+    }
+  }
+  return rows;
+}
+
+/** Problems that would make every trial fail, checked before anything is queued. */
+export function preflight(snapshot: RunSnapshot, config: AppConfig): string[] {
+  const problems = new Set<string>();
+  const needKey = (provider: string, who: string): void => {
+    if (!isProviderName(provider)) {
+      problems.add(`${who}: unknown provider "${provider}" (known: ${PROVIDER_NAMES.join(', ')})`);
+    } else if (!config.apiKey(provider)) {
+      problems.add(`${who}: ${PROVIDERS[provider].keyEnv} is not set`);
+    }
+  };
+  for (const c of snapshot.configs) {
+    needKey(c.provider, `Config ${c.label} (${c.slug})`);
+    for (const skill of c.skills) {
+      if (!existsSync(path.join(config.runner.skillsDir, skill, 'SKILL.md'))) {
+        problems.add(`Config ${c.label}: skill "${skill}" not found (expected skills/${skill}/SKILL.md)`);
+      }
+    }
+  }
+  if (snapshot.tasks.some((t) => t.scorers.some((s) => s.type === 'llm_judge'))) {
+    needKey(snapshot.experiment.judge.provider, 'Judge');
+  }
+  if (!existsSync(config.runner.hermesBin)) {
+    problems.add(`Hermes not found at ${config.runner.hermesBin} (set HERMES_BIN)`);
+  }
+  return [...problems];
+}

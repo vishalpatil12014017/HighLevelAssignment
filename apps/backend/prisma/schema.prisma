@@ -34,6 +34,7 @@ model Task {
   scorers    Json /// list of scorer definitions, validated with zod
   tags       Json
   timeoutSec Int       @default(120)
+  position   Int       @default(0) /// order inside the suite (used by sequence scope)
   sourceHash String
   archived   Boolean   @default(false)
   createdAt  DateTime  @default(now())
@@ -71,6 +72,7 @@ model Experiment {
   suiteId       String
   suite         TaskSuite          @relation(fields: [suiteId], references: [id], onDelete: Restrict)
   trialsPerTask Int                @default(3)
+  profileScope  String             @default("trial") /// trial | sequence
   judgeProvider String?
   judgeModel    String?
   createdAt     DateTime           @default(now())
@@ -117,7 +119,7 @@ model Trial {
   agentConfigId    String
   agentConfig      AgentConfig  @relation(fields: [agentConfigId], references: [id], onDelete: Restrict)
   repetition       Int
-  status           String       @default("queued") /// queued | running | passed | failed | error | timeout
+  status           String       @default("queued") /// queued | running | passed | failed | error | timeout | cancelled
   finalText        String?
   exitCode         Int?
   error            String?
@@ -126,7 +128,8 @@ model Trial {
   outputTokens     Int          @default(0)
   cacheReadTokens  Int          @default(0)
   cacheWriteTokens Int          @default(0)
-  costUsd          Float        @default(0)
+  costUsd          Float? /// null = no price known for this model
+  judgeCostUsd     Float        @default(0)
   durationMs       Int?
   passed           Boolean?
   score            Float?

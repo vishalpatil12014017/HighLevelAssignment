@@ -25,7 +25,7 @@ const RegexPattern = z.string().min(1).refine(isValidRegex, 'invalid regular exp
 const RegexFlags = z.string().regex(/^[imsu]*$/, 'allowed flags: i, m, s, u').default('');
 
 /** A relative path that cannot leave the trial workspace. */
-const WorkspacePath = z
+export const WorkspacePath = z
   .string()
   .min(1)
   .refine(
