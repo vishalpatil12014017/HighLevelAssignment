@@ -10,7 +10,7 @@ Built with NestJS, Vue 3 and TypeScript; runs locally with one command.
 
 ![A run report: verdict, per-difficulty table and per-task results](docs/images/graded-run-report.png)
 
-Video of the working system: _to be added_.
+Video of the working system: [Watch the demo recording](https://drive.google.com/file/d/10fUBA_1h8rIAPC_d73lpC9WqQ5bF5nRR/view?usp=sharing).
 
 ## Results at a glance
 

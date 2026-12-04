@@ -131,7 +131,7 @@ frontend is built on real APIs and data (D42).
 - [x] Known limits (`docs/LIMITS.md`)
 - [x] Approximate costs (`docs/COSTS.md`)
 - [x] Real experiment results (`docs/EXPERIMENT.md`)
-- [ ] Video of the working system
+- [x] Video of the working system
 
 ## 11. Verified in step 1
 
