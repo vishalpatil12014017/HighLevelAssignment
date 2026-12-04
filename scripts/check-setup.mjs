@@ -47,13 +47,22 @@ export function nodeVersionOk(version) {
   return major > 24;
 }
 
-export function portFree(port) {
+function canListen(port, host) {
   return new Promise((resolve) => {
     const server = createServer()
       .once('error', () => resolve(false))
       .once('listening', () => server.close(() => resolve(true)))
-      .listen(port);
+      .listen(port, host);
   });
+}
+
+/**
+ * A port is free only if it can be opened both on loopback and on all interfaces. The app
+ * listens on 127.0.0.1 (HOST), and on macOS opening "all interfaces" still succeeds while a
+ * loopback listener holds the port, so one probe alone would miss it.
+ */
+export async function portFree(port, host = '127.0.0.1') {
+  return (await canListen(port, host)) && (await canListen(port));
 }
 
 function hermesVersion(bin) {
@@ -90,7 +99,7 @@ export async function checkSetup({ ports, root = REPO_ROOT, env = process.env } 
   else add('block', 'Dependencies are not installed (or not fully)', 'Run `npm install` in the repository root.');
 
   for (const port of ports ?? []) {
-    if (await portFree(port)) add('ok', `Port ${port} is free`);
+    if (await portFree(port, settings.get('HOST') || '127.0.0.1')) add('ok', `Port ${port} is free`);
     else
       add(
         'block',
@@ -106,8 +115,14 @@ export async function checkSetup({ ports, root = REPO_ROOT, env = process.env } 
   else add('warn', 'No .env file', 'Copy the template: `cp .env.example .env`, then add an API key.');
 
   const keys = KEY_NAMES.filter((name) => settings.get(name));
-  if (keys.length) add('ok', `API key set: ${keys.join(', ')}`);
-  else add('warn', 'No model provider API key set', `Set at least one of ${KEY_NAMES.join(', ')} in .env.`);
+  if (settings.get('CUSTOM_BASE_URL')) keys.push('CUSTOM_BASE_URL');
+  if (keys.length) add('ok', `Model provider set: ${keys.join(', ')}`);
+  else
+    add(
+      'warn',
+      'No model provider set',
+      `Set at least one of ${KEY_NAMES.join(', ')} (or CUSTOM_BASE_URL for an OpenAI-compatible server) in .env.`,
+    );
 
   const bin = settings.get('HERMES_BIN') || path.join(homedir(), '.local', 'bin', 'hermes');
   const version = existsSync(bin) ? await hermesVersion(bin) : null;

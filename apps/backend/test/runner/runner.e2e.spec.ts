@@ -14,11 +14,12 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
 import { AppConfig } from '../../src/config/app-config.js';
 import { REPO_ROOT } from '../../src/config/paths.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
+import { ModelListService } from '../../src/providers/model-list.service.js';
 import { RunEventsService, type RunStreamEvent } from '../../src/runner/run-events.service.js';
 import { RunScheduler } from '../../src/runner/run-scheduler.service.js';
 import { waitForRun, type RunView } from '../helpers/runs.js';
@@ -289,6 +290,23 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
     expect(report.configs[0].passRate).toBe(1);
   });
 
+  it('freezes the model price into the run and charges trials at that price', async () => {
+    const price = { input: 1, output: 2, cacheRead: 0.5, cacheWrite: 1.5 };
+    const lookup = vi.spyOn(app.get(ModelListService), 'price').mockResolvedValue(price);
+    const run = await waitForRun(
+      app,
+      await startRun({
+        tasks: [{ slug: 'ok', prompt: 'SCENARIO:ok', scorers: exact391 }],
+        configs: [{ slug: 'priced', model: 'not-in-the-built-in-table' }],
+      }),
+    );
+    expect(lookup).toHaveBeenCalledWith('anthropic', 'not-in-the-built-in-table');
+    const ok = trialOf(run, 'ok');
+    // 100 uncached + 600 cache read + 300 cache write input tokens, 10 output
+    expect(ok.costUsd).toBeCloseTo((100 * 1 + 600 * 0.5 + 300 * 1.5 + 10 * 2) / 1e6, 12);
+    expect((await trialDetail(ok.id)).config.price).toEqual(price);
+  });
+
   it('refuses to start when a provider key or skill is missing', async () => {
     const experimentId = await seedExperiment(prisma, {
       tasks: [{ slug: 'ok', prompt: 'SCENARIO:ok', scorers: exact391 }],
@@ -296,7 +314,7 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
     });
     const res = await api().post(`/api/experiments/${experimentId}/runs`).expect(400);
     const problems = (res.body.problems as string[]).join('\n');
-    expect(problems).toContain('OPENROUTER_API_KEY is not set');
+    expect(problems).toContain('openrouter is not available (Set OPENROUTER_API_KEY in .env)');
     expect(problems).toContain('no-such-skill');
   });
 

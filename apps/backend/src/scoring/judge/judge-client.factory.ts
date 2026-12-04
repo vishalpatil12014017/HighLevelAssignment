@@ -10,11 +10,12 @@ export class JudgeClientFactory {
   constructor(private readonly config: AppConfig) {}
 
   create(provider: ProviderName): JudgeClient {
-    const spec = PROVIDERS[provider];
-    const key = this.config.apiKey(provider);
-    if (!key) throw new Error(`${spec.keyEnv} is not set; the ${provider} judge needs it.`);
-    return spec.api === 'anthropic'
-      ? new AnthropicJudgeClient(key, spec.baseUrl)
-      : new OpenAiCompatibleJudgeClient(key, spec.baseUrl);
+    const status = this.config.providerStatus(provider);
+    if (!status.available) throw new Error(`The ${provider} judge is not available: ${status.reason}`);
+    const key = this.config.apiKey(provider) ?? 'not-needed';
+    const baseUrl = this.config.baseUrl(provider)!; // available implies an address
+    return PROVIDERS[provider].api === 'anthropic'
+      ? new AnthropicJudgeClient(key, baseUrl)
+      : new OpenAiCompatibleJudgeClient(key, baseUrl);
   }
 }

@@ -1,7 +1,7 @@
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
-import { PROVIDER_NAMES, type ProviderName } from '../providers/providers.js';
+import { PROVIDER_NAMES, PROVIDERS, type ProviderName } from '../providers/providers.js';
 import { REPO_ROOT } from './paths.js';
 
 /** Empty values (e.g. `KEY=` copied from .env.example) count as "not set". */
@@ -17,12 +17,17 @@ const Flag = z
 
 const EnvSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  // Loopback only by default: the UI can create tasks whose command scorers run on this machine.
+  HOST: z.string().min(1).default('127.0.0.1'),
   DATABASE_URL: z.string().startsWith('file:').optional(),
   JUDGE_PROVIDER: z.enum(PROVIDER_NAMES).default('anthropic'),
   JUDGE_MODEL: z.string().min(1).default('claude-sonnet-5-5'),
   ANTHROPIC_API_KEY: OptionalSecret,
   OPENROUTER_API_KEY: OptionalSecret,
   OPENAI_API_KEY: OptionalSecret,
+  // Any OpenAI-compatible endpoint (Ollama, vLLM, LM Studio, Groq, Together, ...). The key is optional.
+  CUSTOM_BASE_URL: OptionalSecret.pipe(z.url({ protocol: /^https?$/ }).optional()),
+  CUSTOM_API_KEY: OptionalSecret,
   HERMES_BIN: z.string().min(1).optional(),
   HERMES_ROOT: z.string().min(1).optional(),
   TRIAL_FILES_DIR: z.string().min(1).optional(),
@@ -54,8 +59,15 @@ export interface RunnerSettings {
 }
 
 /** Validated settings, read once at startup. Invalid values stop the app with a clear message. */
+export interface ProviderStatus {
+  available: boolean;
+  /** Why it is not available, e.g. "Set OPENAI_API_KEY in .env". */
+  reason: string | null;
+}
+
 export class AppConfig {
   readonly port: number;
+  readonly host: string;
   readonly databaseUrl: string;
   /** Default judge; an experiment may override it. */
   readonly judge: { provider: ProviderName; model: string };
@@ -65,6 +77,7 @@ export class AppConfig {
   /** When set (by `npm start`), the backend also serves the built web app from this folder. */
   readonly uiDir: string | null;
   readonly #keys: Record<ProviderName, string | undefined>;
+  readonly #customBaseUrl: string | undefined;
 
   constructor(env: NodeJS.ProcessEnv = process.env) {
     const parsed = EnvSchema.safeParse(env);
@@ -73,6 +86,7 @@ export class AppConfig {
     }
     const e = parsed.data;
     this.port = e.PORT;
+    this.host = e.HOST;
     this.databaseUrl = e.DATABASE_URL ?? `file:${path.join(REPO_ROOT, '.data', 'evals.db')}`;
     this.judge = { provider: e.JUDGE_PROVIDER, model: e.JUDGE_MODEL };
     this.runner = {
@@ -95,11 +109,26 @@ export class AppConfig {
       anthropic: e.ANTHROPIC_API_KEY,
       openrouter: e.OPENROUTER_API_KEY,
       openai: e.OPENAI_API_KEY,
+      custom: e.CUSTOM_API_KEY,
     };
+    this.#customBaseUrl = e.CUSTOM_BASE_URL?.replace(/\/+$/, '');
   }
 
   /** API key for a provider, or undefined when it is not configured. */
   apiKey(provider: ProviderName): string | undefined {
     return this.#keys[provider];
+  }
+
+  /** API address of a provider; the custom endpoint's comes from CUSTOM_BASE_URL. */
+  baseUrl(provider: ProviderName): string | undefined {
+    return PROVIDERS[provider].baseUrl ?? this.#customBaseUrl;
+  }
+
+  /** A provider can be used when its key is set (or, for the custom endpoint, its address). */
+  providerStatus(provider: ProviderName): ProviderStatus {
+    const spec = PROVIDERS[provider];
+    if (!this.baseUrl(provider)) return { available: false, reason: 'Set CUSTOM_BASE_URL in .env' };
+    if (spec.keyRequired && !this.apiKey(provider)) return { available: false, reason: `Set ${spec.keyEnv} in .env` };
+    return { available: true, reason: null };
   }
 }

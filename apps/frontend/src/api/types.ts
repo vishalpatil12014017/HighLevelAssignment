@@ -192,3 +192,25 @@ export interface SyncResult {
   experiments: SyncCounts;
   errors: Array<{ file: string; message: string }>;
 }
+
+export interface ProviderInfo {
+  name: string;
+  label: string;
+  /** Whether the key (or, for the custom endpoint, the address) is set in .env. */
+  available: boolean;
+  reason: string | null;
+}
+
+export interface ProvidersResponse {
+  providers: ProviderInfo[];
+  defaultJudge: { provider: string; model: string };
+}
+
+export interface ModelInfo {
+  id: string;
+  name: string | null;
+  /** USD per 1M tokens, when the provider publishes it (OpenRouter). */
+  price: { input: number; output: number; cacheRead: number; cacheWrite: number } | null;
+  /** Whether the model can call tools; null when the provider does not say. */
+  tools: boolean | null;
+}

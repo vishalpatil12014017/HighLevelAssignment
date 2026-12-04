@@ -6,7 +6,8 @@ import { z } from 'zod';
 import { AppConfig } from '../config/app-config.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { isProviderName, PROVIDER_NAMES, PROVIDERS } from '../providers/providers.js';
+import { ModelListService } from '../providers/model-list.service.js';
+import { isProviderName, PROVIDER_NAMES } from '../providers/providers.js';
 import { RunScheduler } from './run-scheduler.service.js';
 
 @Injectable()
@@ -15,6 +16,7 @@ export class RunsService {
     private readonly prisma: PrismaService,
     private readonly scheduler: RunScheduler,
     private readonly config: AppConfig,
+    private readonly models: ModelListService,
   ) {}
 
   async startRun(experimentId: string) {
@@ -31,16 +33,24 @@ export class RunsService {
     if (!experiment) throw new NotFoundException(`Experiment ${experimentId} not found`);
     if (experiment.archived) throw new BadRequestException('This experiment is archived (its YAML file was removed)');
 
+    // Prices are frozen into the snapshot, so a run's cost does not change if a provider changes
+    // its prices later (D63).
+    const judge = {
+      provider: experiment.judgeProvider ?? this.config.judge.provider,
+      model: experiment.judgeModel ?? this.config.judge.model,
+    };
+    const judgePrice = await this.models.price(judge.provider, judge.model);
+    const configPrices = await Promise.all(
+      experiment.configs.map(({ agentConfig: c }) => this.models.price(c.provider, c.model)),
+    );
+
     const parsed = RunSnapshotSchema.safeParse({
       experiment: {
         id: experiment.id,
         name: experiment.name,
         trialsPerTask: experiment.trialsPerTask,
         profileScope: experiment.profileScope,
-        judge: {
-          provider: experiment.judgeProvider ?? this.config.judge.provider,
-          model: experiment.judgeModel ?? this.config.judge.model,
-        },
+        judge: { ...judge, price: judgePrice },
       },
       tasks: experiment.suite.tasks.map((t) => ({
         id: t.id,
@@ -52,7 +62,7 @@ export class RunsService {
         fixtures: t.fixtures,
         scorers: t.scorers,
       })),
-      configs: experiment.configs.map(({ label, agentConfig: c }) => ({
+      configs: experiment.configs.map(({ label, agentConfig: c }, i) => ({
         id: c.id,
         slug: c.slug,
         name: c.name,
@@ -63,6 +73,7 @@ export class RunsService {
         skills: c.skills,
         memoryEnabled: c.memoryEnabled,
         settings: c.settings,
+        price: configPrices[i],
       })),
     });
     if (!parsed.success) {
@@ -206,8 +217,9 @@ export function preflight(snapshot: RunSnapshot, config: AppConfig): string[] {
   const needKey = (provider: string, who: string): void => {
     if (!isProviderName(provider)) {
       problems.add(`${who}: unknown provider "${provider}" (known: ${PROVIDER_NAMES.join(', ')})`);
-    } else if (!config.apiKey(provider)) {
-      problems.add(`${who}: ${PROVIDERS[provider].keyEnv} is not set`);
+    } else {
+      const status = config.providerStatus(provider);
+      if (!status.available) problems.add(`${who}: ${provider} is not available (${status.reason})`);
     }
   };
   for (const c of snapshot.configs) {

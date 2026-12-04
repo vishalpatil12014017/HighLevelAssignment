@@ -116,6 +116,8 @@ Each entry records what we chose, why, and what we rejected.
 - **Why:** reviewable in pull requests, versioned with the code, reproducible.
   The database copy is what runs, trials and the UI refer to.
 - **Rejected:** editing only in the UI (nothing in git), both ways (more work for now).
+- **Later (D58):** the web app can now add configs and tasks, but it does so by writing YAML
+  files, so the files stay the source of truth.
 
 ## D17. Runs keep a snapshot; tasks and configs are archived, not deleted
 - **Why:** results must stay explainable after definitions change. `Restrict` foreign keys
@@ -181,7 +183,8 @@ Each entry records what we chose, why, and what we rejected.
   free and offline; live tests verify the real API contract when needed.
 
 ## D28. A separate eval root for Hermes
-- `.data/hermes-root` holds Hermes' runtime and one profile per trial; `~/.hermes` is untouched.
+- `~/.agent-evals/hermes-root` (outside the repository, D55) holds Hermes' runtime and one
+  profile per trial; `~/.hermes` is untouched.
   Its config is locked down (no login borrowing, telemetry off, no update checks); a permanent
   `warm` profile keeps the gateway in multi-profile mode.
 - Provider packages (e.g. the Anthropic SDK) are installed once before any trial.
@@ -314,8 +317,100 @@ Each entry records what we chose, why, and what we rejected.
 - **Why:** reviewers see the state of the code at a glance; live API tests stay opt-in, so CI
   needs no keys and costs nothing.
 
+## D54. Integrity check: trials that reach the evaluation's own files are invalid
+- After each trial, every tool call and tool result is scanned for paths into the repository,
+  the catalog or the Hermes root (other than the trial's own profile). A hit marks the trial
+  **invalid**: it is shown with the reason and excluded from the statistics.
+- **Why:** in Step 10 an agent with terminal access read a task YAML that holds the expected
+  answers, and another read a skill loaded by a parallel trial. Counting those trials would
+  report contaminated results as real.
+- **Limit:** this detects access through tool calls; only an OS-level sandbox per trial would
+  prevent it. Listed in the known limits.
+
+## D55. The Hermes eval root lives outside the repository
+- Default `~/.agent-evals/hermes-root` (`HERMES_ROOT` to change it).
+- **Why:** an agent can see its own `HERMES_HOME`; with the root inside the repository, walking
+  up from it led straight to the task files (Step 10 finding).
+
+## D56. A verdict needs both the confidence interval and the test
+- "Better" or "worse" only if the 95% bootstrap CI of the pass-rate difference excludes 0
+  **and** the paired permutation test gives p < 0.05. The report says when fewer than 6 tasks
+  differ, because the exact test cannot reach p < 0.05 then.
+- **Why:** with few tasks the bootstrap CI is too narrow; in Step 10 a 6-task run had a CI
+  that excluded 0 while p = 0.125. Requiring both avoids overclaiming.
+
+## D57. The judge can get trusted reference files
+- An LLM-judge scorer may list `referenceFiles` from the task's fixtures. They are sent in a
+  `<reference>` section the judge is told to trust; they come from the task definition, never
+  from the agent's workspace.
+- **Why:** in Step 10 the judge marked true details of an article as "invented" because it
+  never saw the article.
+
+## D58. The web app adds configs and tasks by writing YAML
+- `POST /api/configs` writes `configs/<slug>.yaml`; `POST /api/tasks` writes
+  `tasks/<suite>/<task>/task.yaml` and `fixtures/`, and appends the task to `suite.yaml`
+  (comments kept, using the YAML document API) or creates a new suite. Then the catalog is
+  synced. The slug comes from the name.
+- Requests are validated by the same schemas as hand-written files; an existing name is a 409.
+  Writes are serialized, and if the sync rejects the new files they are removed again.
+- Tasks can be added to any suite, including the samples. Earlier runs are not affected
+  (they keep a snapshot, D17); new runs include the new task.
+- **Why:** one source of truth. What is created in the browser can be reviewed, edited and
+  committed like any other file.
+- **Rejected:** a database-only copy (sync would archive it), and a YAML editor in the browser
+  (more error-prone than a form for most users).
+
+## D59. Any model from four providers, offered only when usable
+- Providers: Anthropic, OpenRouter (one key, hundreds of models), OpenAI, and a **custom**
+  OpenAI-compatible endpoint (`CUSTOM_BASE_URL`, optional `CUSTOM_API_KEY`) for Ollama, vLLM,
+  LM Studio, Groq and similar. A provider is available when its key is set (the custom one:
+  when its address is set). The UI offers only available providers; the run pre-flight and
+  the judge check the same rule.
+- Hermes names differ from ours: direct OpenAI is `openai-api` in Hermes. The custom endpoint is
+  written into each trial profile's `config.yaml` as a named Hermes provider with `base_url` and
+  `key_env`, so the key stays in the profile's `.env` and never appears on a command line.
+- **Why:** the assignment compares configurations; that should not be limited to one vendor.
+- **Verified live:** OpenRouter (a free model) and the custom endpoint (pointed at Anthropic's
+  OpenAI-compatible API) each passed a file-writing task through Hermes. Direct OpenAI is
+  covered by tests only (no key available).
+
+## D60. Model lists come from the providers, with free text as a fallback
+- `GET /api/providers/:name/models` asks the provider's own `/models` API (10 s timeout,
+  cached 5 minutes). The UI suggests those IDs but accepts any ID, and says when the list
+  could not be loaded (some OpenAI-compatible servers have no list).
+- For agent models, the picker hides models the provider says cannot call tools (OpenRouter
+  publishes this; 57 of 436 models at the time of writing) and warns if one is typed in anyway.
+  Hermes does everything through tools, so such a model would fail every file or command task.
+  The judge picker shows every model, because the judge does not use tools.
+- **Why:** model names change often; a hard-coded list would always be out of date.
+
+## D61. The judge can be chosen per experiment
+- The New experiment form starts with the default judge from `.env` (`JUDGE_PROVIDER`,
+  `JUDGE_MODEL`) and lets the user pick any available provider and model. Only a changed judge
+  is stored; otherwise the experiment follows the default.
+
+## D62. The server listens on loopback by default
+- `HOST=127.0.0.1` unless set otherwise; the Vite dev proxy targets 127.0.0.1.
+- **Why:** tasks created in the browser can include command scorers, which run shell commands
+  on this machine. With no login (A2), only the local user should be able to reach the app.
+
+## D63. Model prices are frozen into each run
+- When a run starts, each config's price (and the judge's) is looked up and stored in the run's
+  snapshot. Claude models use the built-in table (`pricing.ts`); OpenRouter models use the
+  prices OpenRouter publishes in its model list (USD per token, converted to per 1M tokens).
+  A missing cache price falls back to the input price, which can only overstate a cost.
+- Trials and judge calls are charged at the frozen price. If a server-side fallback graded with
+  another model, that model's price is used.
+- Models with no known price (direct OpenAI, custom endpoints, the few OpenRouter models without
+  a price) run normally; their trials show no cost, and the report counts them as unpriced.
+- **Why:** a run's cost must not change when a provider changes its prices later, and the cost
+  shown must come from a published price, not a guess.
+- **Approximate:** the token counts come from Hermes, so the cost is an estimate of what the
+  provider bills. For Claude Haiku the OpenRouter price matches Anthropic's own list price.
+
 ## Assumptions
-- A1. The reviewer has an API key for at least one supported provider.
+- A1. The reviewer has an API key for at least one supported provider, or a local
+  OpenAI-compatible server.
 - A2. Runs happen on one machine; no multi-user auth is needed.
 - A3. Hermes runs on macOS/Linux (Windows not tested).
 - A4. Tested with Hermes Agent v0.23.6 (stable); newer versions may change CLI flags or event fields.

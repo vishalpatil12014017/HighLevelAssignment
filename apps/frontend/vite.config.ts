@@ -23,7 +23,8 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       // The browser only ever talks to the Vite origin; /api is forwarded to the NestJS backend.
-      proxy: { '/api': { target: `http://localhost:${apiPort}`, changeOrigin: true } },
+      // 127.0.0.1, not localhost: the backend listens on IPv4 loopback, and "localhost" may resolve to ::1.
+      proxy: { '/api': { target: `http://127.0.0.1:${apiPort}`, changeOrigin: true } },
     },
     test: {
       environment: 'jsdom',

@@ -15,7 +15,7 @@ async function bootstrap(): Promise<void> {
 
   const config = app.get(AppConfig);
   if (config.uiDir) serveWebApp(app, config.uiDir);
-  await app.listen(config.port);
+  await app.listen(config.port, config.host);
 }
 
 /**

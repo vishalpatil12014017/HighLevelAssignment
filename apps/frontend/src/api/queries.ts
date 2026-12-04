@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
-import type { CreateExperimentInput } from '@evals/shared';
+import type { CreateConfigInput, CreateExperimentInput, CreateTaskInput } from '@evals/shared';
 import { computed, toValue, type MaybeRefOrGetter } from 'vue';
 import { api } from './client';
 import type {
   AgentConfigView,
   ExperimentDetail,
   ExperimentListItem,
+  ModelInfo,
+  ProvidersResponse,
   RunDetail,
   RunListItem,
   RunReport,
@@ -25,6 +27,9 @@ export const keys = {
   suites: ['suites'] as const,
   suite: (slug: string) => ['suite', slug] as const,
   configs: ['configs'] as const,
+  providers: ['providers'] as const,
+  models: (provider: string) => ['models', provider] as const,
+  skills: ['skills'] as const,
 };
 
 export const useExperiments = () =>
@@ -64,6 +69,42 @@ export const useSuite = (slug: MaybeRefOrGetter<string | undefined>) =>
   });
 
 export const useConfigs = () => useQuery({ queryKey: keys.configs, queryFn: () => api<AgentConfigView[]>('/configs') });
+
+export const useProviders = () =>
+  useQuery({ queryKey: keys.providers, queryFn: () => api<ProvidersResponse>('/providers') });
+
+/** A provider's model list, fetched from the provider by the backend. Errors are shown, not retried. */
+export const useProviderModels = (provider: MaybeRefOrGetter<string | undefined>) =>
+  useQuery({
+    queryKey: computed(() => keys.models(toValue(provider) ?? '')),
+    queryFn: () => api<{ models: ModelInfo[] }>(`/providers/${toValue(provider)}/models`),
+    enabled: computed(() => !!toValue(provider)),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+
+export const useSkills = () => useQuery({ queryKey: keys.skills, queryFn: () => api<string[]>('/skills') });
+
+export function useCreateConfig() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateConfigInput) =>
+      api<AgentConfigView>('/configs', { method: 'POST', body: JSON.stringify(input) }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: keys.configs }),
+  });
+}
+
+export function useCreateTask() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateTaskInput) =>
+      api<{ suite: string; task: string }>('/tasks', { method: 'POST', body: JSON.stringify(input) }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: keys.suites });
+      void client.invalidateQueries({ queryKey: ['suite'] });
+    },
+  });
+}
 
 export function useStartRun() {
   const client = useQueryClient();

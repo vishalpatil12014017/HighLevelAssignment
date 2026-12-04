@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { ExperimentFile } from '@evals/shared';
+import { AppConfig } from '../config/app-config.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { isProviderName, PROVIDER_NAMES } from '../providers/providers.js';
 
 const INCLUDE = {
   suite: { select: { slug: true, name: true } },
@@ -16,7 +18,10 @@ const INCLUDE = {
 
 @Injectable()
 export class ExperimentsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: AppConfig,
+  ) {}
 
   async list() {
     const experiments = await this.prisma.experiment.findMany({
@@ -43,6 +48,7 @@ export class ExperimentsService {
       ...input.configs
         .filter((slug) => !configs.some((c) => c.slug === slug))
         .map((slug) => `unknown config "${slug}"`),
+      ...this.judgeProblems(input.judge),
     ];
     if (!suite || problems.length > 0) throw new BadRequestException({ message: 'Invalid experiment', problems });
 
@@ -65,6 +71,16 @@ export class ExperimentsService {
       },
     });
     return this.get(created.id);
+  }
+
+  /** A judge chosen in the UI must be a known provider that can be used now. */
+  private judgeProblems(judge: ExperimentFile['judge']): string[] {
+    if (!judge) return [];
+    if (!isProviderName(judge.provider)) {
+      return [`unknown judge provider "${judge.provider}" (known: ${PROVIDER_NAMES.join(', ')})`];
+    }
+    const status = this.config.providerStatus(judge.provider);
+    return status.available ? [] : [`judge provider ${judge.provider} is not available (${status.reason})`];
   }
 
   private view(e: {

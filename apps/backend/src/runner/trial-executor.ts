@@ -5,7 +5,7 @@ import { Injectable } from '@nestjs/common';
 import type { FixtureFile, HermesEvent, HermesEventOf, SnapshotConfig, SnapshotTask } from '@evals/shared';
 import { killProcessGroup } from '../common/process.js';
 import { AppConfig } from '../config/app-config.js';
-import { isProviderName, PROVIDERS } from '../providers/providers.js';
+import { hermesProviderOf, isProviderName, PROVIDERS } from '../providers/providers.js';
 import { HermesCli } from './hermes/hermes-cli.js';
 import { parseEventLine, type ParsedLine } from './hermes/hermes-events.js';
 import { writeProfile } from './hermes/hermes-profile.js';
@@ -61,6 +61,7 @@ export class TrialExecutor {
       job.task.timeoutSec,
       this.keyLine(job.config.provider),
       this.config.runner.skillsDir,
+      isProviderName(job.config.provider) ? this.config.baseUrl(job.config.provider) : undefined,
     );
 
     // A cancel can arrive while the workspace and profile were being prepared. An abort listener
@@ -113,10 +114,12 @@ export class TrialExecutor {
     return { events, result, exitCode, stderrTail, endedBy, workspaceDir };
   }
 
+  /** The one secret the profile gets. A keyless custom endpoint still gets a placeholder: the OpenAI client needs a value. */
   private keyLine(provider: string): string {
-    const key = isProviderName(provider) ? this.config.apiKey(provider) : undefined;
-    if (!isProviderName(provider) || !key) throw new Error(`No API key configured for provider "${provider}"`);
-    return `${PROVIDERS[provider].keyEnv}=${key}`;
+    if (!isProviderName(provider)) throw new Error(`Unknown provider "${provider}"`);
+    const status = this.config.providerStatus(provider);
+    if (!status.available) throw new Error(`Provider "${provider}" is not available: ${status.reason}`);
+    return `${PROVIDERS[provider].keyEnv}=${this.config.apiKey(provider) ?? 'not-needed'}`;
   }
 }
 
@@ -125,7 +128,7 @@ export function chatArgs(config: SnapshotConfig, promptFile: string): string[] {
     '--query-file',
     promptFile,
     '--provider',
-    config.provider,
+    hermesProviderOf(config.provider),
     '-m',
     config.model,
     ...(config.toolsets.length ? ['-t', config.toolsets.join(',')] : []),

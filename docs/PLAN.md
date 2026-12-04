@@ -115,6 +115,7 @@ Each step ends with a short doc in `docs/steps/` and a commit. Pushes happen at 
 | 8 | Single command `npm run dev` + setup check | `steps/08-one-command.md` |
 | 9 | Tests: scorers, stats, event parsing | `steps/09-testing.md` |
 | 10 | Real experiments: model A vs B, skill on/off, memory on/off | `EXPERIMENT.md` |
+| 10a | Any model (OpenRouter, OpenAI, custom endpoint), judge picker, new configs and tasks from the UI | `steps/10a-models-and-authoring.md` |
 | 11 | Final docs | `DESIGN.md`, `LIMITS.md`, `COSTS.md`, `README.md` |
 | 12 | Demo video | — |
 

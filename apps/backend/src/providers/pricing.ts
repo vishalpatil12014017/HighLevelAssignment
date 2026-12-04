@@ -1,10 +1,6 @@
-/** USD per 1M tokens. */
-export interface ModelPrice {
-  input: number;
-  output: number;
-  cacheRead: number;
-  cacheWrite: number;
-}
+import type { ModelPrice } from '@evals/shared';
+
+export type { ModelPrice };
 
 export interface TokenCounts {
   input: number;
@@ -14,9 +10,11 @@ export interface TokenCounts {
 }
 
 /**
- * Anthropic first-party list prices (checked 2026-12-04). Cache writes are 1.25x input
+ * Built-in prices: Anthropic first-party list prices (checked 2026-12-04). Cache writes are 1.25x input
  * (5-minute cache). Haiku 5.5's cache-read price was not in our source; 0.1x input is assumed,
- * and its prices apply to prompts up to 100K tokens. Models not listed get no cost (null).
+ * and its prices apply to prompts up to 100K tokens. OpenRouter models are priced from
+ * OpenRouter's own model list when a run starts (ModelListService.price). Anything else gets no
+ * cost (null).
  */
 const PRICES: Record<string, ModelPrice> = {
   'anthropic/claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
@@ -29,7 +27,7 @@ export function priceOf(provider: string, model: string): ModelPrice | undefined
 }
 
 /** Cost in USD. Hermes' input count already includes cached tokens, so they are split out first (D14). */
-export function costUsd(price: ModelPrice | undefined, t: TokenCounts): number | null {
+export function costUsd(price: ModelPrice | null | undefined, t: TokenCounts): number | null {
   if (!price) return null;
   const uncached = Math.max(0, t.input - t.cacheRead - t.cacheWrite);
   return (

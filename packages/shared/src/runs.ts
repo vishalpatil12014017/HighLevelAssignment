@@ -41,6 +41,14 @@ export const SnapshotTaskSchema = z.object({
   scorers: ScorerListSchema,
 });
 
+/** USD per 1M tokens. */
+export const ModelPriceSchema = z.object({
+  input: z.number().nonnegative(),
+  output: z.number().nonnegative(),
+  cacheRead: z.number().nonnegative(),
+  cacheWrite: z.number().nonnegative(),
+});
+
 export const SnapshotConfigSchema = z.object({
   id: z.string(),
   slug: z.string(),
@@ -52,6 +60,8 @@ export const SnapshotConfigSchema = z.object({
   skills: z.array(SafeName),
   memoryEnabled: z.boolean(),
   settings: AgentSettingsSchema,
+  /** Price looked up when the run started; null when unknown. Missing in runs from before this field. */
+  price: ModelPriceSchema.nullable().optional(),
 });
 
 /** Everything a run needs, frozen when the run starts (D17). */
@@ -61,13 +71,14 @@ export const RunSnapshotSchema = z.object({
     name: z.string(),
     trialsPerTask: z.number().int().min(1),
     profileScope: z.enum(PROFILE_SCOPES),
-    judge: z.object({ provider: z.string(), model: z.string() }),
+    judge: z.object({ provider: z.string(), model: z.string(), price: ModelPriceSchema.nullable().optional() }),
   }),
   tasks: z.array(SnapshotTaskSchema).min(1),
   configs: z.array(SnapshotConfigSchema).min(1),
 });
 
 export type FixtureFile = z.output<typeof FixtureFileSchema>;
+export type ModelPrice = z.output<typeof ModelPriceSchema>;
 export type AgentSettings = z.output<typeof AgentSettingsSchema>;
 export type SnapshotTask = z.output<typeof SnapshotTaskSchema>;
 export type SnapshotConfig = z.output<typeof SnapshotConfigSchema>;

@@ -75,6 +75,13 @@ module.exports = { median };
   'memory-chain/recall-release-name': { answer: 'AMBER-FOX' },
 };
 
+/**
+ * The sample suites and their task counts. Tasks added later (for example from the web app) are
+ * appended to a suite, so the first tasks of each suite are the samples. Additions are allowed;
+ * these checks only make sure the samples stay intact.
+ */
+const SAMPLE_SUITES: Record<string, number> = { core: 12, 'house-style': 6, 'memory-chain': 11 };
+
 const noJudge = {
   create: () => {
     throw new Error('no judge in this test');
@@ -101,27 +108,22 @@ describe('the sample catalog', () => {
     }
     return dir;
   }
-  const allTasks = () => catalog.suites.flatMap((s) => s.tasks.map((t) => ({ key: `${s.slug}/${t.slug}`, task: t })));
+  const sampleTasks = () =>
+    catalog.suites
+      .filter((s) => s.slug in SAMPLE_SUITES)
+      .flatMap((s) => s.tasks.slice(0, SAMPLE_SUITES[s.slug]).map((t) => ({ key: `${s.slug}/${t.slug}`, task: t })));
 
-  it('loads without errors', () => {
+  it('loads without errors and contains every sample', () => {
     expect(catalog.errors).toEqual([]);
-    expect(Object.fromEntries(catalog.suites.map((s) => [s.slug, s.tasks.length]))).toEqual({
-      core: 12,
-      'house-style': 6,
-      'memory-chain': 11,
-    });
-    expect(catalog.configs.map((c) => c.slug).sort()).toEqual([
-      'haiku',
-      'haiku-house-style',
-      'haiku-memory-off',
-      'haiku-memory-on',
-      'sonnet',
-    ]);
-    expect(catalog.experiments.map((e) => e.slug).sort()).toEqual([
-      'memory-on-off',
-      'model-haiku-vs-sonnet',
-      'skill-house-style',
-    ]);
+    for (const [slug, count] of Object.entries(SAMPLE_SUITES)) {
+      expect(catalog.suites.find((s) => s.slug === slug)?.tasks.length, slug).toBeGreaterThanOrEqual(count);
+    }
+    expect(catalog.configs.map((c) => c.slug)).toEqual(
+      expect.arrayContaining(['haiku', 'haiku-house-style', 'haiku-memory-off', 'haiku-memory-on', 'sonnet']),
+    );
+    expect(catalog.experiments.map((e) => e.slug)).toEqual(
+      expect.arrayContaining(['memory-on-off', 'model-haiku-vs-sonnet', 'skill-house-style']),
+    );
   });
 
   it('uses every scorer type in the core suite', () => {
@@ -136,8 +138,8 @@ describe('the sample catalog', () => {
     }
   });
 
-  it('fails every task when the agent does nothing', async () => {
-    for (const { key, task } of allTasks()) {
+  it('fails every sample task when the agent does nothing', async () => {
+    for (const { key, task } of sampleTasks()) {
       const verdict = await scoring.scoreTrial(
         task.scorers,
         { prompt: task.prompt, finalText: '', events: [], workspaceDir: workspace(task), fixtures: task.fixtures },
@@ -150,7 +152,7 @@ describe('the sample catalog', () => {
   it('passes every task that has a reference solution (judge and positive tool checks aside)', async () => {
     const checkable = (s: ScorerDefinition) => s.type !== 'llm_judge' && !(s.type === 'tool_call' && s.max !== 0);
     let checked = 0;
-    for (const { key, task } of allTasks()) {
+    for (const { key, task } of sampleTasks()) {
       const solution = SOLUTIONS[key];
       if (!solution) continue;
       const scorers = task.scorers.filter(checkable);

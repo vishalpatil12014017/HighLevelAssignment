@@ -1,18 +1,21 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { useConfigs, useCreateExperiment, useSuites } from '@/api/queries';
+import { useConfigs, useCreateExperiment, useProviders, useSuites } from '@/api/queries';
 import ConfigDot from '@/components/ConfigDot.vue';
+import ModelPicker from '@/components/ModelPicker.vue';
 import ProblemsAlert from '@/components/ProblemsAlert.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { selectClass } from '@/lib/form';
 
 const router = useRouter();
 const suites = useSuites();
 const configs = useConfigs();
 const create = useCreateExperiment();
+const providers = useProviders();
 
 const name = ref('');
 const description = ref('');
@@ -22,9 +25,33 @@ const picked = ref<string[]>([]);
 const trialsPerTask = ref(3);
 const profileScope = ref<'trial' | 'sequence'>('trial');
 
+// The judge starts as the default from .env (JUDGE_PROVIDER / JUDGE_MODEL) and can be changed.
+const judgeProvider = ref('');
+const judgeModel = ref('');
+const defaultJudge = computed(() => providers.data.value?.defaultJudge);
+watch(
+  defaultJudge,
+  (d) => {
+    if (d && !judgeProvider.value) {
+      judgeProvider.value = d.provider;
+      judgeModel.value = d.model;
+    }
+  },
+  { immediate: true },
+);
+const judgeChanged = computed(
+  () =>
+    !!judgeProvider.value &&
+    !!judgeModel.value.trim() &&
+    (judgeProvider.value !== defaultJudge.value?.provider || judgeModel.value.trim() !== defaultJudge.value?.model),
+);
+function resetJudge(): void {
+  if (!defaultJudge.value) return;
+  judgeProvider.value = defaultJudge.value.provider;
+  judgeModel.value = defaultJudge.value.model;
+}
+
 const canSubmit = computed(() => name.value.trim() && suite.value && picked.value.length >= 2);
-const selectClass =
-  'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30';
 
 function toggle(slug: string): void {
   picked.value = picked.value.includes(slug) ? picked.value.filter((s) => s !== slug) : [...picked.value, slug];
@@ -38,6 +65,8 @@ async function submit(): Promise<void> {
     configs: picked.value,
     trialsPerTask: trialsPerTask.value,
     profileScope: profileScope.value,
+    // Only a changed judge is stored; otherwise the experiment follows the default in .env.
+    ...(judgeChanged.value ? { judge: { provider: judgeProvider.value, model: judgeModel.value.trim() } } : {}),
   });
   await router.push({ name: 'experiment', params: { id: created.id } });
 }
@@ -107,6 +136,24 @@ async function submit(): Promise<void> {
             </select>
           </div>
         </div>
+
+        <fieldset class="space-y-2">
+          <legend class="text-sm font-medium">Judge model</legend>
+          <p class="text-xs text-muted-foreground">
+            Grades tasks that use an LLM-judge scorer; other tasks ignore it. The default comes from
+            <code>JUDGE_PROVIDER</code> / <code>JUDGE_MODEL</code> in <code>.env</code>.
+          </p>
+          <ModelPicker
+            id="judge"
+            v-model:provider="judgeProvider"
+            v-model:model="judgeModel"
+            :providers="providers.data.value?.providers ?? []"
+          />
+          <p v-if="judgeChanged" class="text-xs">
+            Using a different judge than the default.
+            <button type="button" class="underline" @click="resetJudge">Back to the default</button>
+          </p>
+        </fieldset>
 
         <div class="flex gap-2">
           <Button type="submit" :disabled="!canSubmit || create.isPending.value">Create experiment</Button>

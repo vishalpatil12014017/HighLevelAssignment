@@ -1,7 +1,8 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Post } from '@nestjs/common';
-import { CreateExperimentSchema } from '@evals/shared';
+import { CreateConfigSchema, CreateExperimentSchema, CreateTaskSchema } from '@evals/shared';
 import { z } from 'zod';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { CatalogWriter } from './catalog-writer.service.js';
 import { CatalogService } from './catalog.service.js';
 import { ExperimentsService } from './experiments.service.js';
 
@@ -11,6 +12,7 @@ export class CatalogController {
     private readonly prisma: PrismaService,
     private readonly catalog: CatalogService,
     private readonly experiments: ExperimentsService,
+    private readonly writer: CatalogWriter,
   ) {}
 
   /** Re-imports tasks/, configs/ and experiments/ from disk. */
@@ -63,6 +65,25 @@ export class CatalogController {
     return configs.map(({ sourceHash: _h, archived: _a, ...c }) => c);
   }
 
+  /** Writes configs/<slug>.yaml and syncs it. */
+  @Post('configs')
+  @HttpCode(201)
+  createConfig(@Body() body: unknown) {
+    return this.writer.createConfig(parse(CreateConfigSchema, body, 'Invalid configuration'));
+  }
+
+  /** Writes tasks/<suite>/<task>/ (task.yaml + fixtures/), adds it to the suite, and syncs. */
+  @Post('tasks')
+  @HttpCode(201)
+  createTask(@Body() body: unknown) {
+    return this.writer.createTask(parse(CreateTaskSchema, body, 'Invalid task'));
+  }
+
+  @Get('skills')
+  skills() {
+    return this.writer.skills();
+  }
+
   @Get('experiments')
   listExperiments() {
     return this.experiments.list();
@@ -76,10 +97,12 @@ export class CatalogController {
   @Post('experiments')
   @HttpCode(201)
   createExperiment(@Body() body: unknown) {
-    const parsed = CreateExperimentSchema.safeParse(body);
-    if (!parsed.success) {
-      throw new BadRequestException({ message: 'Invalid experiment', problems: [z.prettifyError(parsed.error)] });
-    }
-    return this.experiments.create(parsed.data);
+    return this.experiments.create(parse(CreateExperimentSchema, body, 'Invalid experiment'));
   }
+}
+
+function parse<S extends z.ZodType>(schema: S, body: unknown, message: string): z.output<S> {
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) throw new BadRequestException({ message, problems: [z.prettifyError(parsed.error)] });
+  return parsed.data;
 }

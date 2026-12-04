@@ -1,8 +1,10 @@
 import type { RunSnapshot, SnapshotConfig } from '@evals/shared';
 import { describe, expect, it } from 'vitest';
 import { costUsd, priceOf } from '../../src/providers/pricing.js';
+import { judgeCost } from '../../src/runner/trial-runner.service.js';
 import { parseEventLine } from '../../src/runner/hermes/hermes-events.js';
 import { profileConfig } from '../../src/runner/hermes/hermes-profile.js';
+import { chatArgs } from '../../src/runner/trial-executor.js';
 import { buildLanes, runPool } from '../../src/runner/run-lanes.js';
 
 const config = (id: string, label: string): SnapshotConfig => ({
@@ -67,6 +69,28 @@ describe('pricing', () => {
 
   it('returns null for an unknown model', () => {
     expect(costUsd(priceOf('openrouter', 'x/y'), { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 })).toBeNull();
+    expect(costUsd(null, { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 })).toBeNull();
+  });
+
+  it('prices the judge from the run snapshot, or the model that actually graded', () => {
+    const graded = (servedBy?: string) => ({
+      scorer: 'llm_judge' as const,
+      name: 'j',
+      required: true,
+      passed: true,
+      value: 1,
+      reason: '',
+      details: { usage: { inputTokens: 1_000_000, outputTokens: 1_000_000 }, ...(servedBy ? { servedBy } : {}) },
+    });
+    const openrouter = {
+      provider: 'openrouter' as const,
+      model: 'openai/gpt-5',
+      price: { input: 1, output: 3, cacheRead: 1, cacheWrite: 1 },
+    };
+    expect(judgeCost([graded()], openrouter)).toBeCloseTo(4, 12);
+    const anthropic = { provider: 'anthropic' as const, model: 'claude-sonnet-5-5', price: null };
+    expect(judgeCost([graded()], anthropic)).toBeCloseTo(12, 12); // built-in Sonnet price
+    expect(judgeCost([graded('claude-haiku-5-5')], anthropic)).toBeCloseTo(0.6, 12); // fallback model's price
   });
 });
 
@@ -96,6 +120,23 @@ describe('profileConfig', () => {
       agent: { run_budget_seconds: 90, max_turns: 8, reasoning_effort: 'low' },
       auth: { adopt_external_logins: false },
     });
+  });
+
+  it('uses Hermes provider names: direct OpenAI is openai-api', () => {
+    const c = { ...config('c', 'A'), provider: 'openai', model: 'gpt-x' };
+    expect(profileConfig(c, 90)).toMatchObject({ model: { provider: 'openai-api', default: 'gpt-x' } });
+    expect(profileConfig(c, 90)).not.toHaveProperty('providers');
+    const args = chatArgs(c, '/p.txt');
+    expect(args[args.indexOf('--provider') + 1]).toBe('openai-api');
+  });
+
+  it('defines the custom endpoint as a named provider whose key is read from the profile .env', () => {
+    const c = { ...config('c', 'A'), provider: 'custom', model: 'llama3' };
+    expect(profileConfig(c, 90, 'http://127.0.0.1:11434/v1')).toMatchObject({
+      model: { provider: 'evals-custom', default: 'llama3' },
+      providers: { 'evals-custom': { base_url: 'http://127.0.0.1:11434/v1', key_env: 'CUSTOM_API_KEY' } },
+    });
+    expect(chatArgs(c, '/p.txt')).not.toContain('--api-key');
   });
 });
 

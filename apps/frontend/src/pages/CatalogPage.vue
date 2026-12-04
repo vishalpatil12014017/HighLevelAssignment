@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { RefreshCw } from '@lucide/vue';
+import { Plus, RefreshCw } from '@lucide/vue';
 import { ref, watchEffect } from 'vue';
+import { RouterLink, useRoute } from 'vue-router';
 import { useConfigs, useSuite, useSuites, useSyncCatalog } from '@/api/queries';
 import ProblemsAlert from '@/components/ProblemsAlert.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -10,10 +11,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
+const route = useRoute();
 const suites = useSuites();
 const configs = useConfigs();
 const sync = useSyncCatalog();
-const selected = ref<string>();
+// After creating a task or config, the form links back here with ?suite=… or ?tab=configs.
+const selected = ref<string | undefined>(typeof route.query.suite === 'string' ? route.query.suite : undefined);
+const tab = ref(route.query.tab === 'configs' ? 'configs' : 'tasks');
 const suite = useSuite(selected);
 
 watchEffect(() => {
@@ -30,13 +34,23 @@ const summary = (c: { created: number; updated: number; archived: number; unchan
       <div>
         <h1 class="text-2xl font-semibold">Tasks &amp; configs</h1>
         <p class="text-sm text-muted-foreground">
-          Defined as YAML in <code>tasks/</code>, <code>configs/</code> and <code>experiments/</code>; imported at
-          startup.
+          Defined as YAML in <code>tasks/</code>, <code>configs/</code> and <code>experiments/</code>, imported at
+          startup. New ones can be added here; they are saved as YAML files too.
         </p>
       </div>
-      <Button variant="outline" :disabled="sync.isPending.value" @click="sync.mutate()">
-        <RefreshCw :class="{ 'animate-spin': sync.isPending.value }" /> Re-sync from YAML
-      </Button>
+      <div class="flex flex-wrap gap-2">
+        <Button as-child>
+          <RouterLink :to="{ name: 'new-task', query: selected ? { suite: selected } : {} }"
+            ><Plus /> New task</RouterLink
+          >
+        </Button>
+        <Button as-child variant="secondary">
+          <RouterLink :to="{ name: 'new-config' }"><Plus /> New configuration</RouterLink>
+        </Button>
+        <Button variant="outline" :disabled="sync.isPending.value" @click="sync.mutate()">
+          <RefreshCw :class="{ 'animate-spin': sync.isPending.value }" /> Re-sync from YAML
+        </Button>
+      </div>
     </div>
 
     <ProblemsAlert :error="sync.error.value" />
@@ -55,7 +69,7 @@ const summary = (c: { created: number; updated: number; archived: number; unchan
       </AlertDescription>
     </Alert>
 
-    <Tabs default-value="tasks">
+    <Tabs v-model="tab">
       <TabsList>
         <TabsTrigger value="tasks">Task suites</TabsTrigger>
         <TabsTrigger value="configs">Agent configurations</TabsTrigger>

@@ -41,6 +41,14 @@ test('portFree detects a port in use', async () => {
   assert.equal(await portFree(port), true);
 });
 
+test('portFree detects a port held on loopback only (how the app listens)', async () => {
+  const server = createServer().listen(0, '127.0.0.1');
+  await new Promise((r) => server.once('listening', r));
+  const { port } = server.address();
+  assert.equal(await portFree(port), false);
+  await new Promise((r) => server.close(r));
+});
+
 test('checkSetup blocks on missing dependencies and warns on missing key, .env and Hermes', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'evals-check-'));
   try {
@@ -49,7 +57,7 @@ test('checkSetup blocks on missing dependencies and warns on missing key, .env a
     assert.equal(report.ok, false);
     assert.equal(byLabel('Dependencies').level, 'block');
     assert.equal(byLabel('No .env').level, 'warn');
-    assert.equal(byLabel('API key').level, 'warn');
+    assert.equal(byLabel('model provider').level, 'warn');
     assert.equal(byLabel('Hermes').level, 'warn');
     // Never prints a key value
     assert.ok(!JSON.stringify(report).includes('sk-'));

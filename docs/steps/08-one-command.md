@@ -9,7 +9,7 @@
 
 First run on a new machine:
 ```bash
-cp .env.example .env      # then add at least one API key (e.g. ANTHROPIC_API_KEY)
+cp .env.example .env      # then add at least one API key (e.g. ANTHROPIC_API_KEY) or CUSTOM_BASE_URL
 npm install               # also builds the shared package and the Prisma client
 npm run dev               # or: npm start
 ```
@@ -19,9 +19,9 @@ npm run dev               # or: npm start
 |---|---|---|
 | Node version matches `engines` (^22.18 or ≥24.11) | **blocks** | the version to install (nvm hint) |
 | Dependencies installed (incl. built shared package and Prisma client) | **blocks** | `npm install` |
-| Required ports free (`PORT`, and 5173 for dev) | **blocks** | stop the other program or set `PORT` in `.env` |
+| Required ports free (`PORT`, and 5173 for dev); probed on loopback and on all interfaces, because the app listens on 127.0.0.1 | **blocks** | stop the other program or set `PORT` in `.env` |
 | `.env` present | warns | `cp .env.example .env` |
-| At least one provider API key set (presence only — values are never printed) | warns | which variables to set |
+| At least one model provider set: an API key or `CUSTOM_BASE_URL` (presence only — values are never printed) | warns | which variables to set |
 | Hermes installed (`HERMES_BIN` or `~/.local/bin/hermes`) and its version | warns | the official install command |
 
 Missing Hermes or a key only warns: the UI still works (catalog, past runs); starting a run then

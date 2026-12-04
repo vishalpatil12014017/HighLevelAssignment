@@ -79,9 +79,9 @@ export class RunScheduler implements OnModuleInit {
     try {
       const run = await this.prisma.run.findUniqueOrThrow({ where: { id: runId } });
       const snapshot = RunSnapshotSchema.parse(run.snapshot);
-      const { provider, model } = snapshot.experiment.judge;
+      const { provider, model, price } = snapshot.experiment.judge;
       if (!isProviderName(provider)) throw new Error(`Unknown judge provider "${provider}"`);
-      const judge: JudgeSettings = { provider, model };
+      const judge: JudgeSettings = { provider, model, price: price ?? null };
 
       await this.root.ensure();
       await this.cli.stopGateway(); // start from a known state (D12)

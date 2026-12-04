@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ProvidersModule } from '../providers/providers.module.js';
 import { ScoringModule } from '../scoring/scoring.module.js';
 import { ReportService } from '../stats/report.service.js';
 import { HermesCli } from './hermes/hermes-cli.js';
@@ -11,7 +12,7 @@ import { TrialExecutor } from './trial-executor.js';
 import { TrialRunner } from './trial-runner.service.js';
 
 @Module({
-  imports: [ScoringModule],
+  imports: [ScoringModule, ProvidersModule],
   controllers: [RunsController],
   providers: [
     HermesCli,

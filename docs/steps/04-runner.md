@@ -22,7 +22,7 @@ GET  /api/trials/:id                  one trial: events, scores, task and config
 | `pricing.ts` | Per-model prices; cost with cached tokens split out |
 
 ## How one trial runs
-1. **Profile** `.data/hermes-root/profiles/t-<trialId>/`: `config.yaml` (provider, model, memory,
+1. **Profile** `~/.agent-evals/hermes-root/profiles/t-<trialId>/`: `config.yaml` (provider, model, memory,
    time limit, login borrowing off), `.env` with only that provider's key, and the config's
    custom skills copied from `skills/`.
 2. **Workspace** in the system temp folder (outside the repository), with the task's fixture files.

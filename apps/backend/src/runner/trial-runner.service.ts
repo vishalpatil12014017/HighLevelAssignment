@@ -1,6 +1,6 @@
 import { rm } from 'node:fs/promises';
 import { Injectable, Logger } from '@nestjs/common';
-import type { ScoreResult, TrialStatus, TrialVerdict } from '@evals/shared';
+import type { ModelPrice, ScoreResult, TrialStatus, TrialVerdict } from '@evals/shared';
 import { AppConfig } from '../config/app-config.js';
 import { REPO_ROOT } from '../config/paths.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -17,6 +17,8 @@ import { TrialExecutor, type Execution, type TrialJob } from './trial-executor.j
 export interface JudgeSettings {
   provider: ProviderName;
   model: string;
+  /** Price frozen in the run snapshot; null or missing falls back to the built-in table. */
+  price?: ModelPrice | null;
 }
 
 @Injectable()
@@ -133,7 +135,7 @@ export class TrialRunner {
           outputTokens: tokens.output,
           cacheReadTokens: tokens.cacheRead,
           cacheWriteTokens: tokens.cacheWrite,
-          costUsd: costUsd(priceOf(job.config.provider, job.config.model), tokens),
+          costUsd: costUsd(job.config.price ?? priceOf(job.config.provider, job.config.model), tokens),
           judgeCostUsd: judgeCost(verdict.results, judge),
           durationMs: r?.duration_ms ?? Date.now() - startedAt.getTime(),
           passed: status === 'passed',
@@ -185,9 +187,14 @@ export function judgeCost(results: ScoreResult[], judge: JudgeSettings): number 
   for (const r of results) {
     const usage = r.details?.usage as { inputTokens?: number; outputTokens?: number } | undefined;
     if (r.scorer !== 'llm_judge' || !usage) continue;
-    const model = typeof r.details?.servedBy === 'string' ? r.details.servedBy : judge.model;
+    // A server-side fallback may have graded with another model; price what actually ran.
+    const servedBy = typeof r.details?.servedBy === 'string' ? r.details.servedBy : judge.model;
+    const price =
+      servedBy === judge.model
+        ? (judge.price ?? priceOf(judge.provider, judge.model))
+        : priceOf(judge.provider, servedBy);
     total +=
-      costUsd(priceOf(judge.provider, model), {
+      costUsd(price, {
         input: usage.inputTokens ?? 0,
         output: usage.outputTokens ?? 0,
         cacheRead: 0,
