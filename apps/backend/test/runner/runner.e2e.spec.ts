@@ -19,6 +19,7 @@ import { AppModule } from '../../src/app.module.js';
 import { AppConfig } from '../../src/config/app-config.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
 import { RunEventsService, type RunStreamEvent } from '../../src/runner/run-events.service.js';
+import { RunScheduler } from '../../src/runner/run-scheduler.service.js';
 import { waitForRun, type RunView } from '../helpers/runs.js';
 import { seedExperiment, type SeedOptions } from '../helpers/seed.js';
 import { createTestDatabase } from '../helpers/test-db.js';
@@ -26,7 +27,9 @@ import { createTestDatabase } from '../helpers/test-db.js';
 const FAKE_HERMES = path.resolve(import.meta.dirname, 'fake-hermes.mjs');
 const exact391 = [{ type: 'exact', expected: '391' }];
 
-describe('runner (fake Hermes)', () => {
+// These tests start real processes (the fake Hermes) and a real app; on a shared CI machine with
+// coverage enabled they can take several seconds each, well over Vitest's default 5 s limit.
+describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
   let dir: string;
   let app: INestApplication;
   let prisma: PrismaService;
@@ -56,6 +59,14 @@ describe('runner (fake Hermes)', () => {
   });
 
   afterEach(async () => {
+    // If a test ended (or failed) while a run was still going, stop it before the database
+    // and temporary folders are removed — otherwise it keeps writing into a deleted directory.
+    const scheduler = app.get(RunScheduler);
+    const active = scheduler.activeRunId;
+    if (active) {
+      scheduler.cancel(active);
+      for (let i = 0; i < 200 && scheduler.activeRunId; i++) await sleep(50);
+    }
     await app.close();
     delete process.env.OPENROUTER_API_KEY;
     rmSync(dir, { recursive: true, force: true });
