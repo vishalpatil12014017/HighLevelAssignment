@@ -59,7 +59,9 @@ module.exports = { median };
   },
   'house-style/changelog-fix': { answer: '[2026-03-05] fix: fixed the login timeout that logged users out early' },
   'house-style/changelog-feat': { answer: '[2026-01-01] feat: added csv export to the reports page' },
-  'house-style/meeting-notes-file': { files: { 'team-sync.md': '# Team Sync\n\n- ship on Friday\n- Lena owns the release checklist\n' } },
+  'house-style/meeting-notes-file': {
+    files: { 'team-sync.md': '# Team Sync\n\n- ship on Friday\n- Lena owns the release checklist\n' },
+  },
   'memory-chain/remember-server': { answer: 'OK' },
   'memory-chain/remember-project': { answer: 'OK' },
   'memory-chain/recall-server': { answer: 'nimbus-7' },
@@ -68,7 +70,11 @@ module.exports = { median };
   'memory-chain/recall-budget-owner': { answer: 'Priya' },
 };
 
-const noJudge = { create: () => { throw new Error('no judge in this test'); } } as unknown as JudgeClientFactory;
+const noJudge = {
+  create: () => {
+    throw new Error('no judge in this test');
+  },
+} as unknown as JudgeClientFactory;
 const scoring = new ScoringService(new LlmJudgeScorer(noJudge));
 const ctx = { judge: { provider: 'anthropic' as const, model: 'none' } };
 
@@ -127,7 +133,11 @@ describe('the sample catalog', () => {
 
   it('fails every task when the agent does nothing', async () => {
     for (const { key, task } of allTasks()) {
-      const verdict = await scoring.scoreTrial(task.scorers, { prompt: task.prompt, finalText: '', events: [], workspaceDir: workspace(task) }, ctx);
+      const verdict = await scoring.scoreTrial(
+        task.scorers,
+        { prompt: task.prompt, finalText: '', events: [], workspaceDir: workspace(task) },
+        ctx,
+      );
       expect(verdict.passed, `${key} passed without any work`).toBe(false);
     }
   }, 60_000);
@@ -141,7 +151,12 @@ describe('the sample catalog', () => {
       const scorers = task.scorers.filter(checkable);
       const verdict = await scoring.scoreTrial(
         scorers,
-        { prompt: task.prompt, finalText: solution.answer ?? '', events: [], workspaceDir: workspace(task, solution.files) },
+        {
+          prompt: task.prompt,
+          finalText: solution.answer ?? '',
+          events: [],
+          workspaceDir: workspace(task, solution.files),
+        },
         ctx,
       );
       const failed = verdict.results.filter((r) => r.required && !r.passed).map((r) => `${r.name}: ${r.reason}`);

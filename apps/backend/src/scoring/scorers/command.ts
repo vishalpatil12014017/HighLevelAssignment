@@ -31,8 +31,7 @@ export function scoreCommand(def: ScorerOf<'command'>, outcome: TrialOutcome): P
     let stdout = '';
     let stderr = '';
     let timedOut = false;
-    const tail = (buffer: string, chunk: Buffer): string =>
-      (buffer + chunk.toString('utf8')).slice(-MAX_OUTPUT_CHARS);
+    const tail = (buffer: string, chunk: Buffer): string => (buffer + chunk.toString('utf8')).slice(-MAX_OUTPUT_CHARS);
     child.stdout.on('data', (chunk: Buffer) => (stdout = tail(stdout, chunk)));
     child.stderr.on('data', (chunk: Buffer) => (stderr = tail(stderr, chunk)));
 

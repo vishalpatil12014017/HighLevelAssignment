@@ -24,7 +24,11 @@ describe('ScoringService', () => {
   });
 
   it('fails when a required scorer fails', async () => {
-    const verdict = await service.scoreTrial([scorer({ type: 'exact', expected: '391' })], outcome({ finalText: '1' }), ctx);
+    const verdict = await service.scoreTrial(
+      [scorer({ type: 'exact', expected: '391' })],
+      outcome({ finalText: '1' }),
+      ctx,
+    );
     expect(verdict.passed).toBe(false);
   });
 

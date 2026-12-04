@@ -25,7 +25,9 @@ async function run(): Promise<void> {
 }
 
 function runDuration(r: { startedAt: string | null; finishedAt: string | null }): string {
-  return r.startedAt && r.finishedAt ? duration(new Date(r.finishedAt).getTime() - new Date(r.startedAt).getTime()) : '—';
+  return r.startedAt && r.finishedAt
+    ? duration(new Date(r.finishedAt).getTime() - new Date(r.startedAt).getTime())
+    : '—';
 }
 </script>
 
@@ -67,7 +69,13 @@ function runDuration(r: { startedAt: string | null; finishedAt: string | null })
             <dt class="text-muted-foreground">Trials per run</dt>
             <dd>{{ (suite.data.value?.tasks.length ?? 0) * e.configs.length * e.trialsPerTask }}</dd>
             <dt class="text-muted-foreground">Profile scope</dt>
-            <dd>{{ e.profileScope === 'sequence' ? 'Shared across tasks (memory can carry over)' : 'Fresh profile per trial' }}</dd>
+            <dd>
+              {{
+                e.profileScope === 'sequence'
+                  ? 'Shared across tasks (memory can carry over)'
+                  : 'Fresh profile per trial'
+              }}
+            </dd>
             <dt class="text-muted-foreground">Judge</dt>
             <dd>{{ e.judge ? `${e.judge.provider}/${e.judge.model}` : 'Default judge' }}</dd>
             <dt class="text-muted-foreground">Source</dt>
@@ -96,7 +104,11 @@ function runDuration(r: { startedAt: string | null; finishedAt: string | null })
               <TableCell>{{ dateTime(r.startedAt ?? r.createdAt) }}</TableCell>
               <TableCell>{{ runDuration(r) }}</TableCell>
               <TableCell class="text-right">
-                <RouterLink :to="{ name: 'run', params: { id: r.id } }" class="text-sm underline-offset-4 hover:underline">Open report</RouterLink>
+                <RouterLink
+                  :to="{ name: 'run', params: { id: r.id } }"
+                  class="text-sm underline-offset-4 hover:underline"
+                  >Open report</RouterLink
+                >
               </TableCell>
             </TableRow>
           </TableBody>
@@ -105,14 +117,20 @@ function runDuration(r: { startedAt: string | null; finishedAt: string | null })
     </Card>
 
     <Card v-if="suite.data.value">
-      <CardHeader><CardTitle>Tasks in “{{ suite.data.value.name }}”</CardTitle></CardHeader>
+      <CardHeader
+        ><CardTitle>Tasks in “{{ suite.data.value.name }}”</CardTitle></CardHeader
+      >
       <CardContent>
         <ol class="space-y-2 text-sm">
           <li v-for="(t, i) in suite.data.value.tasks" :key="t.id">
             <details>
-              <summary class="cursor-pointer"><span class="text-muted-foreground tabular-nums">{{ i + 1 }}.</span> {{ t.name }}</summary>
+              <summary class="cursor-pointer">
+                <span class="text-muted-foreground tabular-nums">{{ i + 1 }}.</span> {{ t.name }}
+              </summary>
               <p class="mt-1 ml-5 whitespace-pre-wrap text-muted-foreground">{{ t.prompt }}</p>
-              <p class="mt-1 ml-5 text-xs text-muted-foreground">Scored by: {{ t.scorers.map((s) => s.name ?? s.type).join(' · ') }}</p>
+              <p class="mt-1 ml-5 text-xs text-muted-foreground">
+                Scored by: {{ t.scorers.map((s) => s.name ?? s.type).join(' · ') }}
+              </p>
             </details>
           </li>
         </ol>

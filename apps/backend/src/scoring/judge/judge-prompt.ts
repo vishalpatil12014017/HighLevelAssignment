@@ -35,9 +35,7 @@ function asData(text: string, max: number): string {
 function summarizeToolCalls(events: HermesEvent[]): string {
   const calls = events.filter((e): e is HermesEventOf<'tool_use'> => e.type === 'tool_use');
   if (calls.length === 0) return '(no tool calls)';
-  const lines = calls
-    .slice(0, MAX_TOOL_CALLS)
-    .map((c) => `- ${c.name} ${asData(JSON.stringify(c.input) ?? '', 300)}`);
+  const lines = calls.slice(0, MAX_TOOL_CALLS).map((c) => `- ${c.name} ${asData(JSON.stringify(c.input) ?? '', 300)}`);
   if (calls.length > MAX_TOOL_CALLS) lines.push(`- ... ${calls.length - MAX_TOOL_CALLS} more`);
   return lines.join('\n');
 }

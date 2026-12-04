@@ -5,7 +5,12 @@ export const router = createRouter({
   routes: [
     { path: '/', name: 'experiments', component: () => import('./pages/ExperimentsPage.vue') },
     { path: '/experiments/new', name: 'new-experiment', component: () => import('./pages/NewExperimentPage.vue') },
-    { path: '/experiments/:id', name: 'experiment', component: () => import('./pages/ExperimentPage.vue'), props: true },
+    {
+      path: '/experiments/:id',
+      name: 'experiment',
+      component: () => import('./pages/ExperimentPage.vue'),
+      props: true,
+    },
     { path: '/runs/:id', name: 'run', component: () => import('./pages/RunPage.vue'), props: true },
     { path: '/trials/:id', name: 'trial', component: () => import('./pages/TrialPage.vue'), props: true },
     { path: '/catalog', name: 'catalog', component: () => import('./pages/CatalogPage.vue') },

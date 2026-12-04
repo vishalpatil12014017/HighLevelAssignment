@@ -49,7 +49,9 @@ async function run(experimentId: string): Promise<void> {
       <Card v-for="e in experiments.data.value" :key="e.id" class="flex flex-col">
         <CardHeader>
           <CardTitle>
-            <RouterLink :to="{ name: 'experiment', params: { id: e.id } }" class="hover:underline">{{ e.name }}</RouterLink>
+            <RouterLink :to="{ name: 'experiment', params: { id: e.id } }" class="hover:underline">{{
+              e.name
+            }}</RouterLink>
           </CardTitle>
           <CardDescription>{{ e.description }}</CardDescription>
         </CardHeader>

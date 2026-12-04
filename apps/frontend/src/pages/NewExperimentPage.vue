@@ -48,8 +48,8 @@ async function submit(): Promise<void> {
     <CardHeader>
       <CardTitle>New experiment</CardTitle>
       <CardDescription>
-        Pick a task suite and at least two configurations. The first configuration you pick is the
-        baseline that the others are compared against.
+        Pick a task suite and at least two configurations. The first configuration you pick is the baseline that the
+        others are compared against.
       </CardDescription>
     </CardHeader>
     <CardContent>
@@ -69,7 +69,9 @@ async function submit(): Promise<void> {
           <Label for="suite">Task suite</Label>
           <select id="suite" v-model="suite" :class="selectClass" required>
             <option value="" disabled>Choose a suite…</option>
-            <option v-for="s in suites.data.value" :key="s.slug" :value="s.slug">{{ s.name }} ({{ s.taskCount }} tasks)</option>
+            <option v-for="s in suites.data.value" :key="s.slug" :value="s.slug">
+              {{ s.name }} ({{ s.taskCount }} tasks)
+            </option>
           </select>
         </div>
 
@@ -81,7 +83,11 @@ async function submit(): Promise<void> {
             class="flex cursor-pointer items-center gap-3 rounded-md border p-2 text-sm hover:bg-accent"
           >
             <input type="checkbox" :checked="picked.includes(c.slug)" class="size-4" @change="toggle(c.slug)" />
-            <ConfigDot v-if="picked.includes(c.slug)" :index="picked.indexOf(c.slug)" :label="String.fromCharCode(65 + picked.indexOf(c.slug))" />
+            <ConfigDot
+              v-if="picked.includes(c.slug)"
+              :index="picked.indexOf(c.slug)"
+              :label="String.fromCharCode(65 + picked.indexOf(c.slug))"
+            />
             <span class="font-medium">{{ c.name }}</span>
             <span class="text-muted-foreground">{{ c.provider }}/{{ c.model }}</span>
           </label>

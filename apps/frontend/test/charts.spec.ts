@@ -36,6 +36,8 @@ describe('PassRateBars', () => {
     });
     expect(wrapper.text()).toContain('50%');
     expect(wrapper.text()).toContain('75%');
-    expect(wrapper.find('svg').attributes('aria-label')).toContain('B Sonnet 5.5: pass rate 75%, 95% interval 55% to 88%');
+    expect(wrapper.find('svg').attributes('aria-label')).toContain(
+      'B Sonnet 5.5: pass rate 75%, 95% interval 55% to 88%',
+    );
   });
 });

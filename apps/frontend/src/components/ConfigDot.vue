@@ -10,5 +10,6 @@ defineProps<{ index: number; label: string }>();
   <span
     class="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
     :style="{ backgroundColor: seriesColor(index), color: index % 4 === 3 ? '#0b0b0b' : '#ffffff' }"
-  >{{ label }}</span>
+    >{{ label }}</span
+  >
 </template>

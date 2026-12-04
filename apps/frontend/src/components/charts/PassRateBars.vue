@@ -25,9 +25,21 @@ function describe(item: (typeof props.items)[number]): string {
 </script>
 
 <template>
-  <svg :viewBox="`0 0 ${WIDTH} ${height}`" class="h-auto w-full max-w-xl" role="img" :aria-label="items.map(describe).join('; ')">
+  <svg
+    :viewBox="`0 0 ${WIDTH} ${height}`"
+    class="h-auto w-full max-w-xl"
+    role="img"
+    :aria-label="items.map(describe).join('; ')"
+  >
     <g v-for="t in TICKS" :key="t">
-      <line :x1="x(t)" :x2="x(t)" :y1="TOP" :y2="TOP + items.length * ROW" :stroke="t === 0 ? 'var(--viz-axis)' : 'var(--viz-grid)'" stroke-width="1" />
+      <line
+        :x1="x(t)"
+        :x2="x(t)"
+        :y1="TOP"
+        :y2="TOP + items.length * ROW"
+        :stroke="t === 0 ? 'var(--viz-axis)' : 'var(--viz-grid)'"
+        stroke-width="1"
+      />
       <text :x="x(t)" :y="height - 6" text-anchor="middle" font-size="11" fill="var(--viz-ink-2)">{{ pct(t) }}</text>
     </g>
     <g v-for="(item, i) in items" :key="item.label">
@@ -48,13 +60,39 @@ function describe(item: (typeof props.items)[number]): string {
           :fill="seriesColor(i)"
         />
         <template v-if="item.ci">
-          <line :x1="x(item.ci.low)" :x2="x(item.ci.high)" :y1="TOP + i * ROW + 17" :y2="TOP + i * ROW + 17" stroke="var(--viz-ink)" stroke-width="2" stroke-linecap="round" />
-          <line :x1="x(item.ci.low)" :x2="x(item.ci.low)" :y1="TOP + i * ROW + 12" :y2="TOP + i * ROW + 22" stroke="var(--viz-ink)" stroke-width="2" />
-          <line :x1="x(item.ci.high)" :x2="x(item.ci.high)" :y1="TOP + i * ROW + 12" :y2="TOP + i * ROW + 22" stroke="var(--viz-ink)" stroke-width="2" />
+          <line
+            :x1="x(item.ci.low)"
+            :x2="x(item.ci.high)"
+            :y1="TOP + i * ROW + 17"
+            :y2="TOP + i * ROW + 17"
+            stroke="var(--viz-ink)"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+          <line
+            :x1="x(item.ci.low)"
+            :x2="x(item.ci.low)"
+            :y1="TOP + i * ROW + 12"
+            :y2="TOP + i * ROW + 22"
+            stroke="var(--viz-ink)"
+            stroke-width="2"
+          />
+          <line
+            :x1="x(item.ci.high)"
+            :x2="x(item.ci.high)"
+            :y1="TOP + i * ROW + 12"
+            :y2="TOP + i * ROW + 22"
+            stroke="var(--viz-ink)"
+            stroke-width="2"
+          />
         </template>
-        <text :x="x(1) + 8" :y="TOP + i * ROW + ROW / 2 + 4" font-size="12" font-weight="600" fill="var(--viz-ink)">{{ pct(item.passRate) }}</text>
+        <text :x="x(1) + 8" :y="TOP + i * ROW + ROW / 2 + 4" font-size="12" font-weight="600" fill="var(--viz-ink)">
+          {{ pct(item.passRate) }}
+        </text>
       </template>
-      <text v-else :x="x(0) + 6" :y="TOP + i * ROW + ROW / 2 + 4" font-size="12" fill="var(--viz-ink-2)">no data yet</text>
+      <text v-else :x="x(0) + 6" :y="TOP + i * ROW + ROW / 2 + 4" font-size="12" fill="var(--viz-ink-2)">
+        no data yet
+      </text>
     </g>
   </svg>
 </template>

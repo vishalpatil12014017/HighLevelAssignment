@@ -49,7 +49,10 @@ export const useRunReport = (id: MaybeRefOrGetter<string>) =>
   });
 
 export const useTrial = (id: MaybeRefOrGetter<string>) =>
-  useQuery({ queryKey: computed(() => keys.trial(toValue(id))), queryFn: () => api<TrialDetail>(`/trials/${toValue(id)}`) });
+  useQuery({
+    queryKey: computed(() => keys.trial(toValue(id))),
+    queryFn: () => api<TrialDetail>(`/trials/${toValue(id)}`),
+  });
 
 export const useSuites = () => useQuery({ queryKey: keys.suites, queryFn: () => api<SuiteListItem[]>('/suites') });
 

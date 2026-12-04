@@ -22,7 +22,10 @@ function isValidRegex(pattern: string): boolean {
 const RegexPattern = z.string().min(1).refine(isValidRegex, 'invalid regular expression');
 
 /** Flags without g/y, which make RegExp.test stateful. */
-const RegexFlags = z.string().regex(/^[imsu]*$/, 'allowed flags: i, m, s, u').default('');
+const RegexFlags = z
+  .string()
+  .regex(/^[imsu]*$/, 'allowed flags: i, m, s, u')
+  .default('');
 
 /** A relative path that cannot leave the trial workspace. */
 export const WorkspacePath = z

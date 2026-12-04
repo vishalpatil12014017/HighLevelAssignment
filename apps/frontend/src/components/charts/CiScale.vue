@@ -32,18 +32,61 @@ const summary = computed(() =>
     <title>{{ summary }}</title>
     <!-- grid + ticks (recessive) -->
     <g v-for="t in TICKS" :key="t">
-      <line :x1="x(t)" :x2="x(t)" y1="14" y2="50" :stroke="t === 0 ? 'var(--viz-axis)' : 'var(--viz-grid)'" :stroke-width="t === 0 ? 2 : 1" />
+      <line
+        :x1="x(t)"
+        :x2="x(t)"
+        y1="14"
+        y2="50"
+        :stroke="t === 0 ? 'var(--viz-axis)' : 'var(--viz-grid)'"
+        :stroke-width="t === 0 ? 2 : 1"
+      />
       <text :x="x(t)" y="66" text-anchor="middle" font-size="11" fill="var(--viz-ink-2)">{{ points(t) }}</text>
     </g>
     <template v-if="hasData">
       <!-- confidence interval -->
-      <line :x1="x(low!)" :x2="x(high!)" y1="32" y2="32" stroke="var(--viz-ink)" stroke-width="2" stroke-linecap="round" />
-      <line :x1="x(low!)" :x2="x(low!)" y1="26" y2="38" stroke="var(--viz-ink)" stroke-width="2" stroke-linecap="round" />
-      <line :x1="x(high!)" :x2="x(high!)" y1="26" y2="38" stroke="var(--viz-ink)" stroke-width="2" stroke-linecap="round" />
+      <line
+        :x1="x(low!)"
+        :x2="x(high!)"
+        y1="32"
+        y2="32"
+        stroke="var(--viz-ink)"
+        stroke-width="2"
+        stroke-linecap="round"
+      />
+      <line
+        :x1="x(low!)"
+        :x2="x(low!)"
+        y1="26"
+        y2="38"
+        stroke="var(--viz-ink)"
+        stroke-width="2"
+        stroke-linecap="round"
+      />
+      <line
+        :x1="x(high!)"
+        :x2="x(high!)"
+        y1="26"
+        y2="38"
+        stroke="var(--viz-ink)"
+        stroke-width="2"
+        stroke-linecap="round"
+      />
       <!-- point estimate, with a surface ring so it stays visible over the interval line -->
-      <circle :cx="x(diff!)" cy="32" r="6" fill="var(--viz-ink)" stroke="var(--viz-surface)" stroke-width="2" data-testid="estimate" />
-      <text :x="x(diff!)" y="12" text-anchor="middle" font-size="12" font-weight="600" fill="var(--viz-ink)">{{ points(diff) }}</text>
+      <circle
+        :cx="x(diff!)"
+        cy="32"
+        r="6"
+        fill="var(--viz-ink)"
+        stroke="var(--viz-surface)"
+        stroke-width="2"
+        data-testid="estimate"
+      />
+      <text :x="x(diff!)" y="12" text-anchor="middle" font-size="12" font-weight="600" fill="var(--viz-ink)">
+        {{ points(diff) }}
+      </text>
     </template>
-    <text v-else :x="WIDTH / 2" y="36" text-anchor="middle" font-size="12" fill="var(--viz-ink-2)">Not enough data</text>
+    <text v-else :x="WIDTH / 2" y="36" text-anchor="middle" font-size="12" fill="var(--viz-ink-2)">
+      Not enough data
+    </text>
   </svg>
 </template>

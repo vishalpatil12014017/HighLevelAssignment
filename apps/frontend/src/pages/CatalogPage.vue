@@ -30,7 +30,8 @@ const summary = (c: { created: number; updated: number; archived: number; unchan
       <div>
         <h1 class="text-2xl font-semibold">Tasks &amp; configs</h1>
         <p class="text-sm text-muted-foreground">
-          Defined as YAML in <code>tasks/</code>, <code>configs/</code> and <code>experiments/</code>; imported at startup.
+          Defined as YAML in <code>tasks/</code>, <code>configs/</code> and <code>experiments/</code>; imported at
+          startup.
         </p>
       </div>
       <Button variant="outline" :disabled="sync.isPending.value" @click="sync.mutate()">
@@ -42,9 +43,14 @@ const summary = (c: { created: number; updated: number; archived: number; unchan
     <Alert v-if="sync.data.value">
       <AlertTitle>Catalog synced</AlertTitle>
       <AlertDescription>
-        <p>Configs: {{ summary(sync.data.value.configs) }} · Tasks: {{ summary(sync.data.value.tasks) }} · Experiments: {{ summary(sync.data.value.experiments) }}</p>
+        <p>
+          Configs: {{ summary(sync.data.value.configs) }} · Tasks: {{ summary(sync.data.value.tasks) }} · Experiments:
+          {{ summary(sync.data.value.experiments) }}
+        </p>
         <ul v-if="sync.data.value.errors.length" class="mt-2 list-disc pl-4">
-          <li v-for="e in sync.data.value.errors" :key="e.file"><code>{{ e.file }}</code>: <span class="whitespace-pre-wrap">{{ e.message }}</span></li>
+          <li v-for="e in sync.data.value.errors" :key="e.file">
+            <code>{{ e.file }}</code>: <span class="whitespace-pre-wrap">{{ e.message }}</span>
+          </li>
         </ul>
       </AlertDescription>
     </Alert>
@@ -83,7 +89,9 @@ const summary = (c: { created: number; updated: number; archived: number; unchan
                 </p>
                 <p class="whitespace-pre-wrap pl-6 text-muted-foreground">{{ t.prompt }}</p>
                 <p class="flex flex-wrap gap-1 pl-6">
-                  <Badge v-for="(s, j) in t.scorers" :key="j" variant="secondary">{{ s.type }}<template v-if="!s.required"> · optional</template>: {{ s.name ?? s.type }}</Badge>
+                  <Badge v-for="(s, j) in t.scorers" :key="j" variant="secondary"
+                    >{{ s.type }}<template v-if="!s.required"> · optional</template>: {{ s.name ?? s.type }}</Badge
+                  >
                 </p>
                 <p v-if="t.fixtures.length" class="pl-6 text-xs text-muted-foreground">
                   Files: <code v-for="f in t.fixtures" :key="f.path" class="mr-2">{{ f.path }}</code>
@@ -111,7 +119,9 @@ const summary = (c: { created: number; updated: number; archived: number; unchan
                 <TableRow v-for="c in configs.data.value" :key="c.id">
                   <TableCell>
                     <p class="font-medium">{{ c.name }}</p>
-                    <p class="text-xs text-muted-foreground"><code>configs/{{ c.slug }}.yaml</code></p>
+                    <p class="text-xs text-muted-foreground">
+                      <code>configs/{{ c.slug }}.yaml</code>
+                    </p>
                   </TableCell>
                   <TableCell>{{ c.provider }}/{{ c.model }}</TableCell>
                   <TableCell>{{ c.toolsets.length ? c.toolsets.join(', ') : 'Hermes defaults' }}</TableCell>

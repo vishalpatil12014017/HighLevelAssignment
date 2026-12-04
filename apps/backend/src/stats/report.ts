@@ -31,8 +31,7 @@ export const METHOD: ReportMethod = {
   test: 'paired sign-flip permutation test on per-task pass-rate differences',
   verdictRule:
     'better if the 95% CI of the pass-rate difference is entirely above 0, worse if entirely below 0, otherwise no significant difference',
-  failures:
-    'error and timeout trials count as failures; cancelled, unfinished and scorer-error trials are excluded',
+  failures: 'error and timeout trials count as failures; cancelled, unfinished and scorer-error trials are excluded',
 };
 
 export interface ReportTrial {
@@ -55,7 +54,12 @@ function counts(trial: ReportTrial): boolean {
 
 /** Builds the comparison report for one run. Pure: same input, same numbers. */
 export function buildReport(runId: string, runStatus: string, snapshot: RunSnapshot, trials: ReportTrial[]): RunReport {
-  const configs = snapshot.configs.map((c) => summarizeConfig(c, trials.filter((t) => t.agentConfigId === c.id)));
+  const configs = snapshot.configs.map((c) =>
+    summarizeConfig(
+      c,
+      trials.filter((t) => t.agentConfigId === c.id),
+    ),
+  );
 
   // Per task × config: pass rate and mean score over counted repetitions.
   const cell = (taskId: string, configId: string) => {
@@ -148,7 +152,9 @@ function compare(baseline: string, candidate: string, diffs: number[], scoreDiff
   const mde = minimumDetectableDiff(diffs);
 
   if (diffs.length > 0 && diffs.length < MIN_TASKS_FOR_SIGNIFICANCE) {
-    notes.push(`Only ${diffs.length} paired tasks: the test cannot reach p < 0.05 with fewer than ${MIN_TASKS_FOR_SIGNIFICANCE}.`);
+    notes.push(
+      `Only ${diffs.length} paired tasks: the test cannot reach p < 0.05 with fewer than ${MIN_TASKS_FOR_SIGNIFICANCE}.`,
+    );
   }
   if (diffs.length >= 2 && mde === null) {
     notes.push('Every task changed by the same amount, so the detectable difference cannot be estimated.');

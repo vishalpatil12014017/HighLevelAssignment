@@ -2,9 +2,7 @@ import type { HermesEventOf, ScorerOf } from '@evals/shared';
 import { check, type ScoreCheck, type TrialOutcome } from '../types.js';
 
 export function scoreToolCall(def: ScorerOf<'tool_call'>, outcome: TrialOutcome): ScoreCheck {
-  const toolUses = outcome.events.filter(
-    (e): e is HermesEventOf<'tool_use'> => e.type === 'tool_use',
-  );
+  const toolUses = outcome.events.filter((e): e is HermesEventOf<'tool_use'> => e.type === 'tool_use');
   const named = toolUses.filter((e) => e.name === def.tool);
   const patterns = def.inputMatches;
   const matching = patterns ? named.filter((e) => inputMatches(e.input, patterns)) : named;
@@ -13,8 +11,7 @@ export function scoreToolCall(def: ScorerOf<'tool_call'>, outcome: TrialOutcome)
   const count = matching.length;
   const passed = count >= min && (def.max === undefined || count <= def.max);
 
-  const expected =
-    def.max === undefined ? `at least ${min}` : min === def.max ? `exactly ${min}` : `${min}–${def.max}`;
+  const expected = def.max === undefined ? `at least ${min}` : min === def.max ? `exactly ${min}` : `${min}–${def.max}`;
   const what = patterns ? `${def.tool} (with matching input)` : def.tool;
   return check(passed, `${what} was called ${count} time(s); expected ${expected}.`, {
     count,

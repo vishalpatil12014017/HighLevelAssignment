@@ -27,33 +27,47 @@ const pretty = (value: unknown): string => JSON.stringify(value, null, 2);
   <ProblemsAlert v-else-if="trial.error.value" :error="trial.error.value" />
   <div v-else-if="t" class="space-y-6">
     <div>
-      <RouterLink :to="{ name: 'run', params: { id: t.runId } }" class="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+      <RouterLink
+        :to="{ name: 'run', params: { id: t.runId } }"
+        class="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline"
+      >
         <ArrowLeft class="size-4" /> Back to run
       </RouterLink>
       <h1 class="mt-1 flex flex-wrap items-center gap-3 text-2xl font-semibold">
         {{ t.task?.name ?? 'Trial' }} <StatusBadge :status="t.status" />
       </h1>
       <p class="text-sm text-muted-foreground">
-        Config {{ t.config?.label }} · {{ t.config?.name }} ({{ t.config?.provider }}/{{ t.config?.model }}) · repetition {{ t.repetition }}
+        Config {{ t.config?.label }} · {{ t.config?.name }} ({{ t.config?.provider }}/{{ t.config?.model }}) ·
+        repetition {{ t.repetition }}
       </p>
     </div>
 
     <!-- Why it passed or failed, in one sentence -->
     <Card>
       <CardHeader>
-        <CardTitle>Why it {{ t.status === 'passed' ? 'passed' : t.status === 'failed' ? 'failed' : `ended as “${t.status}”` }}</CardTitle>
+        <CardTitle
+          >Why it
+          {{
+            t.status === 'passed' ? 'passed' : t.status === 'failed' ? 'failed' : `ended as “${t.status}”`
+          }}</CardTitle
+        >
         <CardDescription v-if="t.error">{{ t.error }}</CardDescription>
       </CardHeader>
       <CardContent class="space-y-2 text-sm">
         <p v-if="running" class="text-muted-foreground">Still running — this page updates live.</p>
         <p v-else-if="t.status === 'passed'">Every required check passed.</p>
         <ul v-else-if="failedRequired.length" class="space-y-1">
-          <li v-for="s in failedRequired" :key="s.id"><strong>{{ s.name }}:</strong> {{ s.reason }}</li>
+          <li v-for="s in failedRequired" :key="s.id">
+            <strong>{{ s.name }}:</strong> {{ s.reason }}
+          </li>
         </ul>
         <div class="flex flex-wrap gap-x-6 gap-y-1 pt-2 text-muted-foreground">
           <span>Score {{ t.score === null ? '—' : t.score.toFixed(2) }}</span>
           <span>Time {{ duration(t.durationMs) }}</span>
-          <span>Tokens {{ tokens(t.inputTokens) }} in ({{ tokens(t.cacheReadTokens) }} cached) / {{ tokens(t.outputTokens) }} out</span>
+          <span
+            >Tokens {{ tokens(t.inputTokens) }} in ({{ tokens(t.cacheReadTokens) }} cached) /
+            {{ tokens(t.outputTokens) }} out</span
+          >
           <span>Cost {{ usd(t.costUsd) }} agent + {{ usd(t.judgeCostUsd) }} judge</span>
           <span v-if="t.exitCode !== null">Exit code {{ t.exitCode }}</span>
         </div>
@@ -71,11 +85,18 @@ const pretty = (value: unknown): string => JSON.stringify(value, null, 2);
       <TabsContent value="checks">
         <Card>
           <CardContent class="pt-6">
-            <p v-if="t.scores.length === 0" class="text-sm text-muted-foreground">No checks ran (the trial was cancelled or is still running).</p>
+            <p v-if="t.scores.length === 0" class="text-sm text-muted-foreground">
+              No checks ran (the trial was cancelled or is still running).
+            </p>
             <ul class="divide-y">
               <li v-for="s in t.scores" :key="s.id" class="space-y-1 py-3 text-sm">
                 <p class="flex flex-wrap items-center gap-2">
-                  <component :is="s.passed ? CircleCheck : CircleX" class="size-4" :style="{ color: s.passed ? 'var(--status-good)' : 'var(--status-critical)' }" aria-hidden="true" />
+                  <component
+                    :is="s.passed ? CircleCheck : CircleX"
+                    class="size-4"
+                    :style="{ color: s.passed ? 'var(--status-good)' : 'var(--status-critical)' }"
+                    aria-hidden="true"
+                  />
                   <strong>{{ s.passed ? 'Passed' : 'Failed' }}:</strong> {{ s.name }}
                   <Badge variant="secondary">{{ s.scorer }}</Badge>
                   <Badge v-if="!s.required" variant="outline">optional</Badge>
@@ -93,7 +114,9 @@ const pretty = (value: unknown): string => JSON.stringify(value, null, 2);
       </TabsContent>
 
       <TabsContent value="timeline">
-        <Card><CardContent class="pt-6"><EventTimeline :events="t.events" /></CardContent></Card>
+        <Card
+          ><CardContent class="pt-6"><EventTimeline :events="t.events" /></CardContent
+        ></Card>
       </TabsContent>
 
       <TabsContent value="answer">
@@ -115,7 +138,9 @@ const pretty = (value: unknown): string => JSON.stringify(value, null, 2);
             <div v-if="t.task.fixtures.length">
               <h2 class="font-medium">Files given to the agent</h2>
               <details v-for="f in t.task.fixtures" :key="f.path" class="mt-1">
-                <summary class="cursor-pointer"><code>{{ f.path }}</code></summary>
+                <summary class="cursor-pointer">
+                  <code>{{ f.path }}</code>
+                </summary>
                 <pre class="mt-1 max-h-64 overflow-auto rounded bg-muted p-2 text-xs">{{ f.content }}</pre>
               </details>
             </div>
@@ -123,7 +148,9 @@ const pretty = (value: unknown): string => JSON.stringify(value, null, 2);
               <h2 class="font-medium">Scorers</h2>
               <pre class="mt-1 max-h-80 overflow-auto rounded bg-muted p-2 text-xs">{{ pretty(t.task.scorers) }}</pre>
             </div>
-            <p class="text-muted-foreground">Time limit {{ t.task.timeoutSec }} s · task and config as frozen when the run started.</p>
+            <p class="text-muted-foreground">
+              Time limit {{ t.task.timeoutSec }} s · task and config as frozen when the run started.
+            </p>
           </CardContent>
         </Card>
       </TabsContent>

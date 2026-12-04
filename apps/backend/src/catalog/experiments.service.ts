@@ -40,7 +40,9 @@ export class ExperimentsService {
     const configs = await this.prisma.agentConfig.findMany({ where: { slug: { in: input.configs }, archived: false } });
     const problems = [
       ...(suite ? [] : [`unknown suite "${input.suite}"`]),
-      ...input.configs.filter((slug) => !configs.some((c) => c.slug === slug)).map((slug) => `unknown config "${slug}"`),
+      ...input.configs
+        .filter((slug) => !configs.some((c) => c.slug === slug))
+        .map((slug) => `unknown config "${slug}"`),
     ];
     if (!suite || problems.length > 0) throw new BadRequestException({ message: 'Invalid experiment', problems });
 

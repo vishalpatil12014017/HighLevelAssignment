@@ -15,7 +15,10 @@ describe('AnthropicJudgeClient', () => {
     jsonResponse({
       model: 'judge-model',
       stop_reason: 'end_turn',
-      content: [{ type: 'thinking', thinking: '' }, { type: 'text', text }],
+      content: [
+        { type: 'thinking', thinking: '' },
+        { type: 'text', text },
+      ],
       usage: { input_tokens: 120, output_tokens: 30 },
       ...extra,
     });

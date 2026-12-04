@@ -30,7 +30,13 @@ const links = [
             {{ link.label }}
           </RouterLink>
         </nav>
-        <Button variant="ghost" size="icon" class="ml-auto" :aria-label="dark ? 'Switch to light mode' : 'Switch to dark mode'" @click="toggle">
+        <Button
+          variant="ghost"
+          size="icon"
+          class="ml-auto"
+          :aria-label="dark ? 'Switch to light mode' : 'Switch to dark mode'"
+          @click="toggle"
+        >
           <Sun v-if="dark" class="size-4" />
           <Moon v-else class="size-4" />
         </Button>

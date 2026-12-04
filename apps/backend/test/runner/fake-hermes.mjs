@@ -36,7 +36,12 @@ switch (scenario) {
     break;
   case 'tool': {
     const file = path.join(process.cwd(), 'hello.txt');
-    emit({ type: 'tool_use', name: 'write_file', tool_call_id: 'call-1', input: { path: file, content: 'hello from hermes' } });
+    emit({
+      type: 'tool_use',
+      name: 'write_file',
+      tool_call_id: 'call-1',
+      input: { path: file, content: 'hello from hermes' },
+    });
     writeFileSync(file, 'hello from hermes');
     emit({ type: 'tool_result', name: 'write_file', tool_call_id: 'call-1', output: '{"bytes_written": 17}' });
     result('DONE');
@@ -64,7 +69,10 @@ switch (scenario) {
       JSON.stringify({
         envKeys: Object.keys(process.env).sort(),
         hermesHome: home,
-        envFileKeys: envFile.split('\n').filter(Boolean).map((line) => line.split('=')[0]),
+        envFileKeys: envFile
+          .split('\n')
+          .filter(Boolean)
+          .map((line) => line.split('=')[0]),
         config: JSON.parse(readFileSync(path.join(home, 'config.yaml'), 'utf8')),
         cwd: process.cwd(),
         args,

@@ -80,7 +80,10 @@ export async function loadCatalog(root: string): Promise<Catalog> {
   function slugOf(location: string, name: string): string | null {
     const parsed = SlugSchema.safeParse(name);
     if (parsed.success) return parsed.data;
-    errors.push({ file: rel(location), message: `"${name}" is not a valid name (lowercase letters, digits and - only)` });
+    errors.push({
+      file: rel(location),
+      message: `"${name}" is not a valid name (lowercase letters, digits and - only)`,
+    });
     return null;
   }
 
@@ -134,11 +137,7 @@ export async function loadCatalog(root: string): Promise<Catalog> {
   return { configs, suites, experiments, errors };
 }
 
-async function readFixtures(
-  dir: string,
-  errors: CatalogError[],
-  rel: (p: string) => string,
-): Promise<FixtureFile[]> {
+async function readFixtures(dir: string, errors: CatalogError[], rel: (p: string) => string): Promise<FixtureFile[]> {
   const fixtures: FixtureFile[] = [];
   async function walk(current: string): Promise<void> {
     let entries;
@@ -157,7 +156,10 @@ async function readFixtures(
           errors.push({ file: rel(full), message: 'fixture files must be at most 1 MB' });
           continue;
         }
-        fixtures.push({ path: path.relative(dir, full).split(path.sep).join('/'), content: await readFile(full, 'utf8') });
+        fixtures.push({
+          path: path.relative(dir, full).split(path.sep).join('/'),
+          content: await readFile(full, 'utf8'),
+        });
       }
     }
   }

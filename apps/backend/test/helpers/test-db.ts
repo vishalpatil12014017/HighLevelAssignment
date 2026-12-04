@@ -8,7 +8,9 @@ const MIGRATIONS = path.resolve(import.meta.dirname, '../../prisma/migrations');
 export function createTestDatabase(dir: string): string {
   const file = path.join(dir, 'test.db');
   const db = new Database(file);
-  for (const name of readdirSync(MIGRATIONS).filter((n) => /^\d+_/.test(n)).sort()) {
+  for (const name of readdirSync(MIGRATIONS)
+    .filter((n) => /^\d+_/.test(n))
+    .sort()) {
     db.exec(readFileSync(path.join(MIGRATIONS, name, 'migration.sql'), 'utf8'));
   }
   db.close();

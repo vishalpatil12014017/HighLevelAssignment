@@ -84,7 +84,10 @@ describe('catalog sync and API', () => {
       runCount: 0,
       lastRun: null,
     });
-    expect(experiment.configs.map((c: { label: string; slug: string }) => `${c.label}:${c.slug}`)).toEqual(['A:alpha', 'B:beta']);
+    expect(experiment.configs.map((c: { label: string; slug: string }) => `${c.label}:${c.slug}`)).toEqual([
+      'A:alpha',
+      'B:beta',
+    ]);
     await api().get(`/api/experiments/${experiment.id}`).expect(200);
   });
 
@@ -119,9 +122,15 @@ describe('catalog sync and API', () => {
         .expect(201)
     ).body;
     expect(created).toMatchObject({ slug: null, source: 'app', trialsPerTask: 3, profileScope: 'trial' });
-    expect(created.configs.map((c: { label: string; slug: string }) => `${c.label}:${c.slug}`)).toEqual(['A:beta', 'B:alpha']);
+    expect(created.configs.map((c: { label: string; slug: string }) => `${c.label}:${c.slug}`)).toEqual([
+      'A:beta',
+      'B:alpha',
+    ]);
 
-    const unknown = await api().post('/api/experiments').send({ name: 'x', suite: 'nope', configs: ['ghost'] }).expect(400);
+    const unknown = await api()
+      .post('/api/experiments')
+      .send({ name: 'x', suite: 'nope', configs: ['ghost'] })
+      .expect(400);
     expect(unknown.body.problems).toEqual(['unknown suite "nope"', 'unknown config "ghost"']);
     await api().post('/api/experiments').send({ name: '', suite: 'demo', configs: [] }).expect(400);
 

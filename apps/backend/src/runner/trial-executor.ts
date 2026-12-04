@@ -47,11 +47,7 @@ export class TrialExecutor {
   }
 
   /** Prepares the profile and workspace, runs Hermes once, and passes every output line to `onLine`. */
-  async execute(
-    job: TrialJob,
-    onLine: (line: ParsedLine) => Promise<void>,
-    signal: AbortSignal,
-  ): Promise<Execution> {
+  async execute(job: TrialJob, onLine: (line: ParsedLine) => Promise<void>, signal: AbortSignal): Promise<Execution> {
     const trialDir = this.trialDir(job);
     const workspaceDir = path.join(trialDir, 'workspace');
     const profileDir = this.root.profileDir(job.profileName);
@@ -93,10 +89,7 @@ export class TrialExecutor {
       endedBy = reason;
       killProcessGroup(child.pid);
     };
-    const timer = setTimeout(
-      () => kill('timeout'),
-      (job.task.timeoutSec + this.config.runner.killGraceSec) * 1000,
-    );
+    const timer = setTimeout(() => kill('timeout'), (job.task.timeoutSec + this.config.runner.killGraceSec) * 1000);
     const onAbort = (): void => kill('cancel');
     signal.addEventListener('abort', onAbort, { once: true });
 
@@ -122,13 +115,18 @@ export class TrialExecutor {
 
 export function chatArgs(config: SnapshotConfig, promptFile: string): string[] {
   return [
-    '--query-file', promptFile,
-    '--provider', config.provider,
-    '-m', config.model,
+    '--query-file',
+    promptFile,
+    '--provider',
+    config.provider,
+    '-m',
+    config.model,
     ...(config.toolsets.length ? ['-t', config.toolsets.join(',')] : []),
     ...(config.skills.length ? ['-s', config.skills.join(',')] : []),
-    '--format', 'stream-json',
-    '--source', 'tool',
+    '--format',
+    'stream-json',
+    '--source',
+    'tool',
   ];
 }
 

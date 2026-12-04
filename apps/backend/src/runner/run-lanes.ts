@@ -34,10 +34,7 @@ export function buildLanes(runId: string, snapshot: RunSnapshot, trials: TrialRo
       }
       return { row, task, config, index };
     })
-    .sort(
-      (a, b) =>
-        a.row.repetition - b.row.repetition || a.task.position - b.task.position || a.index - b.index,
-    );
+    .sort((a, b) => a.row.repetition - b.row.repetition || a.task.position - b.task.position || a.index - b.index);
 
   if (snapshot.experiment.profileScope === 'trial') {
     return jobs.map(({ row, task, config }) => ({

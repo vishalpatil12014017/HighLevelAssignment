@@ -17,7 +17,13 @@ const config = (id: string, label: string, model = 'claude-haiku-5-5'): Snapshot
 
 function snapshot(taskCount: number): RunSnapshot {
   return {
-    experiment: { id: 'e', name: 'e', trialsPerTask: 3, profileScope: 'trial', judge: { provider: 'anthropic', model: 'j' } },
+    experiment: {
+      id: 'e',
+      name: 'e',
+      trialsPerTask: 3,
+      profileScope: 'trial',
+      judge: { provider: 'anthropic', model: 'j' },
+    },
     tasks: Array.from({ length: taskCount }, (_, i) => ({
       id: `t${i}`,
       slug: `task-${i}`,
@@ -33,7 +39,12 @@ function snapshot(taskCount: number): RunSnapshot {
 }
 
 /** 3 repetitions of one task × config, all with the same status. */
-function trials(taskId: string, agentConfigId: string, status: string, extra: Partial<ReportTrial> = {}): ReportTrial[] {
+function trials(
+  taskId: string,
+  agentConfigId: string,
+  status: string,
+  extra: Partial<ReportTrial> = {},
+): ReportTrial[] {
   return Array.from({ length: 3 }, () => ({
     taskId,
     agentConfigId,

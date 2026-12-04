@@ -57,26 +57,34 @@ const resultTokens = (p: Record<string, unknown>) => p.tokens as { input: number
         </template>
 
         <template v-else-if="row.kind === 'tool'">
-          <p class="font-medium">Tool call: <code class="rounded bg-muted px-1">{{ row.event.payload.name }}</code></p>
+          <p class="font-medium">
+            Tool call: <code class="rounded bg-muted px-1">{{ row.event.payload.name }}</code>
+          </p>
           <details class="mt-1">
             <summary class="cursor-pointer text-xs text-muted-foreground">Input</summary>
-            <pre class="mt-1 max-h-64 overflow-auto rounded bg-muted p-2 text-xs">{{ pretty(row.event.payload.input) }}</pre>
+            <pre class="mt-1 max-h-64 overflow-auto rounded bg-muted p-2 text-xs">{{
+              pretty(row.event.payload.input)
+            }}</pre>
           </details>
           <details v-if="row.result" class="mt-1">
             <summary class="cursor-pointer text-xs text-muted-foreground">Result</summary>
-            <pre class="mt-1 max-h-64 overflow-auto rounded bg-muted p-2 text-xs">{{ pretty(row.result.payload.output) }}</pre>
+            <pre class="mt-1 max-h-64 overflow-auto rounded bg-muted p-2 text-xs">{{
+              pretty(row.result.payload.output)
+            }}</pre>
           </details>
           <p v-else class="mt-1 text-xs text-muted-foreground">No result recorded.</p>
         </template>
 
         <template v-else-if="row.kind === 'result'">
           <p class="font-medium">
-            Finished · exit code {{ row.event.payload.exit_code }} · {{ duration(row.event.payload.duration_ms as number) }}
+            Finished · exit code {{ row.event.payload.exit_code }} ·
+            {{ duration(row.event.payload.duration_ms as number) }}
           </p>
           <p class="text-xs text-muted-foreground">
-            {{ tokens(resultTokens(row.event.payload).input) }} input tokens
-            ({{ tokens(resultTokens(row.event.payload).cache_read ?? 0) }} from cache) ·
-            {{ tokens(resultTokens(row.event.payload).output) }} output tokens
+            {{ tokens(resultTokens(row.event.payload).input) }} input tokens ({{
+              tokens(resultTokens(row.event.payload).cache_read ?? 0)
+            }}
+            from cache) · {{ tokens(resultTokens(row.event.payload).output) }} output tokens
           </p>
           <p v-if="row.event.payload.error" class="mt-1 text-xs" style="color: var(--status-critical)">
             {{ row.event.payload.error }}

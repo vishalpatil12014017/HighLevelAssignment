@@ -1,4 +1,16 @@
-import { Ban, CircleCheck, CircleHelp, CircleX, Clock, LoaderCircle, Minus, TrendingDown, TrendingUp, TriangleAlert, Circle } from '@lucide/vue';
+import {
+  Ban,
+  CircleCheck,
+  CircleHelp,
+  CircleX,
+  Clock,
+  LoaderCircle,
+  Minus,
+  TrendingDown,
+  TrendingUp,
+  TriangleAlert,
+  Circle,
+} from '@lucide/vue';
 import type { Component } from 'vue';
 
 export interface StatusLook {

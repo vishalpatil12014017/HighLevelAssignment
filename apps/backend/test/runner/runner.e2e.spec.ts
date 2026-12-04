@@ -135,7 +135,9 @@ describe('runner (fake Hermes)', () => {
     expect(report.tasks).toHaveLength(7);
 
     // Provider package installed up front; gateway stopped before and after the run.
-    const calls = readFileSync(path.join(dir, 'hermes-root', 'fake-calls.log'), 'utf8').trim().split('\n');
+    const calls = readFileSync(path.join(dir, 'hermes-root', 'fake-calls.log'), 'utf8')
+      .trim()
+      .split('\n');
     expect(calls).toEqual(['gateway stop', '--version', 'pm install --extra anthropic', 'gateway stop']);
   });
 
@@ -152,10 +154,16 @@ describe('runner (fake Hermes)', () => {
 
   it('publishes live progress and streams it as server-sent events', async () => {
     const seen: RunStreamEvent[] = [];
-    const subscription = app.get(RunEventsService).all().subscribe((e) => seen.push(e));
+    const subscription = app
+      .get(RunEventsService)
+      .all()
+      .subscribe((e) => seen.push(e));
     const run = await waitForRun(
       app,
-      await startRun({ tasks: [{ slug: 'ok', prompt: 'SCENARIO:ok', scorers: exact391 }], configs: [{ slug: 'haiku' }] }),
+      await startRun({
+        tasks: [{ slug: 'ok', prompt: 'SCENARIO:ok', scorers: exact391 }],
+        configs: [{ slug: 'haiku' }],
+      }),
     );
     subscription.unsubscribe();
 
@@ -221,7 +229,9 @@ describe('runner (fake Hermes)', () => {
         home: JSON.parse((await trialDetail(t.id)).finalText).hermesHome as string,
       })),
     );
-    const homesOf = (repetition: number) => [...new Set(homes.filter((h) => h.repetition === repetition).map((h) => h.home))];
+    const homesOf = (repetition: number) => [
+      ...new Set(homes.filter((h) => h.repetition === repetition).map((h) => h.home)),
+    ];
     expect(homesOf(1)).toHaveLength(1);
     expect(homesOf(2)).toHaveLength(1);
     expect(homesOf(1)[0]).not.toBe(homesOf(2)[0]);

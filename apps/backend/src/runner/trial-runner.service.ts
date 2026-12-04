@@ -39,9 +39,7 @@ export class TrialRunner {
     let seq = 0;
     const store = async (line: ParsedLine): Promise<void> => {
       const at =
-        line.kind === 'event' && Number.isFinite(line.event.timestamp)
-          ? new Date(line.event.timestamp)
-          : new Date();
+        line.kind === 'event' && Number.isFinite(line.event.timestamp) ? new Date(line.event.timestamp) : new Date();
       const current = seq++;
       await this.prisma.trialEvent.create({
         data: {

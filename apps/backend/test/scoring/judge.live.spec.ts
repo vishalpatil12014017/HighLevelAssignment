@@ -17,7 +17,11 @@ describe.skipIf(process.env.RUN_LIVE_TESTS !== '1')('LLM judge (live API)', () =
     const good = await judge.score(def, outcome({ prompt, finalText: 'Paris.' }), { judge: config.judge });
     const bad = await judge.score(def, outcome({ prompt, finalText: 'Lyon.' }), { judge: config.judge });
 
-    console.info('live judge:', { good: [good.value, good.reason], bad: [bad.value, bad.reason], usage: [good.details?.usage, bad.details?.usage] });
+    console.info('live judge:', {
+      good: [good.value, good.reason],
+      bad: [bad.value, bad.reason],
+      usage: [good.details?.usage, bad.details?.usage],
+    });
     expect(good.passed).toBe(true);
     expect(bad.passed).toBe(false);
   }, 120_000);

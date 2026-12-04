@@ -20,7 +20,10 @@ export function parseEnv(text) {
     if (!line || line.startsWith('#')) continue;
     const eq = line.indexOf('=');
     if (eq <= 0) continue;
-    const key = line.slice(0, eq).trim().replace(/^export\s+/, '');
+    const key = line
+      .slice(0, eq)
+      .trim()
+      .replace(/^export\s+/, '');
     let value = line.slice(eq + 1).trim();
     if (/^(["']).*\1$/.test(value)) value = value.slice(1, -1);
     else value = value.replace(/\s+#.*$/, '');
@@ -55,7 +58,9 @@ export function portFree(port) {
 
 function hermesVersion(bin) {
   return new Promise((resolve) => {
-    execFile(bin, ['--version'], { timeout: 30_000 }, (err, stdout) => resolve(err ? null : stdout.split('\n')[0].trim()));
+    execFile(bin, ['--version'], { timeout: 30_000 }, (err, stdout) =>
+      resolve(err ? null : stdout.split('\n')[0].trim()),
+    );
   });
 }
 
@@ -70,7 +75,12 @@ export async function checkSetup({ ports, root = REPO_ROOT, env = process.env } 
 
   // Blocking: the app cannot start without these.
   if (nodeVersionOk(process.version)) add('ok', `Node ${process.version}`);
-  else add('block', `Node ${process.version} is not supported`, 'Use Node 22.18+ or 24.11+ (with nvm: `nvm install 24 && nvm use 24`).');
+  else
+    add(
+      'block',
+      `Node ${process.version} is not supported`,
+      'Use Node 22.18+ or 24.11+ (with nvm: `nvm install 24 && nvm use 24`).',
+    );
 
   const installed =
     existsSync(path.join(root, 'node_modules')) &&

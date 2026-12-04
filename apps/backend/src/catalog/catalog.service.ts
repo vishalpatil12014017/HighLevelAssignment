@@ -38,8 +38,7 @@ export class CatalogService implements OnApplicationBootstrap {
   async onApplicationBootstrap(): Promise<void> {
     if (!this.config.catalog.syncOnStart) return;
     const result = await this.sync();
-    const line = (name: string, c: SyncCounts) =>
-      `${name} +${c.created} ~${c.updated} =${c.unchanged} -${c.archived}`;
+    const line = (name: string, c: SyncCounts) => `${name} +${c.created} ~${c.updated} =${c.unchanged} -${c.archived}`;
     this.logger.log(
       `Catalog synced: ${line('configs', result.configs)}, ${line('suites', result.suites)}, ` +
         `${line('tasks', result.tasks)}, ${line('experiments', result.experiments)}`,
@@ -150,7 +149,9 @@ export class CatalogService implements OnApplicationBootstrap {
         });
         if (goneSuites.length > 0) {
           const ids = goneSuites.map((s) => s.id);
-          result.suites.archived = (await tx.taskSuite.updateMany({ where: { id: { in: ids } }, data: { archived: true } })).count;
+          result.suites.archived = (
+            await tx.taskSuite.updateMany({ where: { id: { in: ids } }, data: { archived: true } })
+          ).count;
           result.tasks.archived += (
             await tx.task.updateMany({ where: { suiteId: { in: ids }, archived: false }, data: { archived: true } })
           ).count;

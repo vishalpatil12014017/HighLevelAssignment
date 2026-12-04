@@ -16,11 +16,7 @@ export class ScoringService {
    * Runs a task's scorers in order and combines them into one verdict.
    * A scorer that throws is recorded as a failed score with the error; it never aborts the trial.
    */
-  async scoreTrial(
-    scorers: ScorerDefinition[],
-    outcome: TrialOutcome,
-    ctx: ScoringContext,
-  ): Promise<TrialVerdict> {
+  async scoreTrial(scorers: ScorerDefinition[], outcome: TrialOutcome, ctx: ScoringContext): Promise<TrialVerdict> {
     const results: ScoreResult[] = [];
     for (const def of scorers) {
       let result: ScoreCheck;

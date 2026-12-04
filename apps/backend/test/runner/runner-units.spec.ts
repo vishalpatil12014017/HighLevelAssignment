@@ -21,8 +21,26 @@ const config = (id: string, label: string): SnapshotConfig => ({
 const snapshot = (profileScope: 'trial' | 'sequence'): RunSnapshot => ({
   experiment: { id: 'e', name: 'e', trialsPerTask: 2, profileScope, judge: { provider: 'anthropic', model: 'j' } },
   tasks: [
-    { id: 't2', slug: 'second', name: 'second', position: 1, prompt: 'p', timeoutSec: 10, fixtures: [], scorers: [] as never },
-    { id: 't1', slug: 'first', name: 'first', position: 0, prompt: 'p', timeoutSec: 10, fixtures: [], scorers: [] as never },
+    {
+      id: 't2',
+      slug: 'second',
+      name: 'second',
+      position: 1,
+      prompt: 'p',
+      timeoutSec: 10,
+      fixtures: [],
+      scorers: [] as never,
+    },
+    {
+      id: 't1',
+      slug: 'first',
+      name: 'first',
+      position: 0,
+      prompt: 'p',
+      timeoutSec: 10,
+      fixtures: [],
+      scorers: [] as never,
+    },
   ],
   configs: [config('cA', 'A'), config('cB', 'B')],
 });
@@ -54,7 +72,10 @@ describe('pricing', () => {
 
 describe('parseEventLine', () => {
   it('parses a known event', () => {
-    expect(parseEventLine('{"type":"text","text":"hi","timestamp":1}')).toMatchObject({ kind: 'event', event: { type: 'text' } });
+    expect(parseEventLine('{"type":"text","text":"hi","timestamp":1}')).toMatchObject({
+      kind: 'event',
+      event: { type: 'text' },
+    });
   });
 
   it('keeps non-JSON and unknown event types as unknown', () => {
