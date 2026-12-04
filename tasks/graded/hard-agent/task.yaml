@@ -1,0 +1,43 @@
+name: "Agent, hard: add a feature across a small project"
+difficulty: "3 hard"
+timeoutSec: 600
+tags: [agent, graded]
+prompt: |-
+  Add priorities to the to-do app in todo/:
+  1. Store.add(title, priority) takes an optional priority: "high", "normal" (the default) or "low";
+     any other value throws an Error.
+  2. Store.list() returns the items sorted by priority (high, then normal, then low), keeping the
+     order in which they were added within the same priority.
+  3. In the command-line tool, "add --priority <level> <title>" sets the priority, and every line of
+     "list" shows the priority in brackets after the id, for example: [ ] 3 (high) Write report
+  4. Document the --priority option in the Usage section of README.md.
+  5. Keep the existing tests in test/ passing (run them with: node --test test/).
+scorers:
+  - type: command
+    name: "official tests pass"
+    run: |
+      cat > .official.test.js <<'EOF'
+      const test = require('node:test');
+      const assert = require('node:assert');
+      const fs = require('node:fs');
+      const { spawnSync } = require('node:child_process');
+      const { Store } = require('./todo/store.js');
+      test('priority defaults to normal', () => assert.strictEqual(new Store().add('a').priority, 'normal'));
+      test('an unknown priority is refused', () => assert.throws(() => new Store().add('a', 'urgent')));
+      test('list sorts by priority, keeping the order within a priority', () => {
+        const s = new Store();
+        s.add('n1');
+        s.add('l1', 'low');
+        s.add('h1', 'high');
+        s.add('n2', 'normal');
+        s.add('h2', 'high');
+        assert.deepStrictEqual(s.list().map((i) => i.title), ['h1', 'h2', 'n1', 'n2', 'l1']);
+      });
+      test('the command-line tool takes --priority and shows it', () => {
+        const input = 'add Write report\nadd --priority high Fix bug\nadd --priority low Water plants\ndone 1\nadd Call Bob\nlist\n';
+        const r = spawnSync(process.execPath, ['todo/cli.js'], { input, encoding: 'utf8' });
+        assert.strictEqual(r.stdout.trim(), ['[ ] 2 (high) Fix bug', '[x] 1 (normal) Write report', '[ ] 4 (normal) Call Bob', '[ ] 3 (low) Water plants'].join('\n'));
+      });
+      test('README documents --priority', () => assert.match(fs.readFileSync('README.md', 'utf8'), /--priority/));
+      EOF
+      node --test .official.test.js test/store.test.js

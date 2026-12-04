@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { AppConfig } from '../config/app-config.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { loadCatalog, type CatalogError } from './catalog-loader.js';
 
@@ -121,6 +121,8 @@ export class CatalogService implements OnApplicationBootstrap {
               scorers: json(t.scorers),
               tags: json(t.tags),
               timeoutSec: t.timeoutSec,
+              difficulty: t.difficulty ?? null,
+              source: t.source ? json(t.source) : Prisma.DbNull,
               position: t.position,
               sourceHash: t.sourceHash,
               archived: false,

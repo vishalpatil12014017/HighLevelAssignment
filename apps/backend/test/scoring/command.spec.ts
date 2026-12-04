@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { scoreCommand } from '../../src/scoring/scorers/command.js';
+import { scoreCommand, shorten } from '../../src/scoring/scorers/command.js';
 import { outcome, scorer } from './helpers.js';
 
 describe('command', () => {
@@ -41,5 +41,14 @@ describe('command', () => {
     const r = await scoreCommand(scorer({ type: 'command', run: 'sleep 10', timeoutSec: 1 }), o);
     expect(r.passed).toBe(false);
     expect(r.reason).toContain('timed out');
+  });
+});
+
+describe('shorten', () => {
+  it('keeps short commands and cuts long ones (e.g. embedded hidden tests) in the reason', () => {
+    expect(shorten('node --test')).toBe('node --test');
+    const long = `python3 - <<'PY'\n${'x'.repeat(5000)}\nPY`;
+    expect(shorten(long)).toMatch(/^python3 - <<'PY'.*… \(\d+ characters\)$/s);
+    expect(shorten(long).length).toBeLessThan(240);
   });
 });

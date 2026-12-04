@@ -59,6 +59,7 @@ export class RunsService {
         position: t.position,
         prompt: t.prompt,
         timeoutSec: t.timeoutSec,
+        difficulty: t.difficulty,
         fixtures: t.fixtures,
         scorers: t.scorers,
       })),

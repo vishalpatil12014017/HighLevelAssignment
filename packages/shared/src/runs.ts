@@ -37,6 +37,8 @@ export const SnapshotTaskSchema = z.object({
   position: z.number().int(),
   prompt: z.string().min(1),
   timeoutSec: z.number().int().min(1),
+  /** Optional: missing in runs from before difficulty labels existed. */
+  difficulty: z.string().nullable().optional(),
   fixtures: z.array(FixtureFileSchema),
   scorers: ScorerListSchema,
 });

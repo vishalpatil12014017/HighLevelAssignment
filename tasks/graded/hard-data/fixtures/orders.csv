@@ -1,0 +1,9 @@
+order_id,customer_id,amount,currency
+o1,c1,100.00,EUR
+o2,c2,250.00,USD
+o3,c3,999.00,USD
+o4,c4,80.00,GBP
+o5,c5,40.00,GBP
+o6,c1,60.00,EUR
+o7,c2,30.50,USD
+o8,c9,500.00,USD

@@ -5,6 +5,7 @@ import {
   type ReportMethod,
   type RunReport,
   type RunSnapshot,
+  type DifficultyRow,
   type TaskRow,
   type TrialStatus,
 } from '@evals/shared';
@@ -84,8 +85,31 @@ export function buildReport(runId: string, runStatus: string, snapshot: RunSnaps
     const rates = Object.values(byConfig)
       .map((v) => v.passRate)
       .filter((r): r is number => r !== null);
-    return { taskId: task.id, slug: task.slug, name: task.name, byConfig, differs: new Set(rates).size > 1 };
+    return {
+      taskId: task.id,
+      slug: task.slug,
+      name: task.name,
+      byConfig,
+      differs: new Set(rates).size > 1,
+      difficulty: task.difficulty ?? null,
+      judgedBy: [...new Set(task.scorers.filter((sc) => sc.required).map((sc) => sc.type))],
+    };
   });
+
+  // Per difficulty label, in the order labels first appear in the suite (benchmarks list them easy to hard).
+  const byDifficulty: DifficultyRow[] = [];
+  for (const label of new Set(snapshot.tasks.flatMap((t) => (t.difficulty ? [t.difficulty] : [])))) {
+    const ids = new Set(snapshot.tasks.filter((t) => t.difficulty === label).map((t) => t.id));
+    const byConfig: DifficultyRow['byConfig'] = {};
+    for (const c of snapshot.configs) {
+      const counted = trials.filter((t) => ids.has(t.taskId) && t.agentConfigId === c.id && counts(t));
+      byConfig[c.label] = {
+        counted: counted.length,
+        passRate: mean(counted.map((t) => (t.status === 'passed' ? 1 : 0))),
+      };
+    }
+    byDifficulty.push({ difficulty: label, tasks: ids.size, byConfig });
+  }
 
   const [baseline, ...candidates] = snapshot.configs;
   const comparisons: Comparison[] = baseline
@@ -107,6 +131,7 @@ export function buildReport(runId: string, runStatus: string, snapshot: RunSnaps
     configs,
     comparisons,
     tasks,
+    byDifficulty,
   };
 }
 

@@ -79,6 +79,12 @@ export class CatalogWriter {
       }
 
       const suiteDoc = original === null ? null : parseDocument(original);
+      const from = suiteDoc?.get('from');
+      if (typeof from === 'string') {
+        throw new BadRequestException(
+          `Suite "${suiteSlug}" takes its tasks from "${from}": add the task to "${from}", then list it in tasks/${suiteSlug}/suite.yaml`,
+        );
+      }
       const listed = suiteDoc?.get('tasks');
       if (suiteDoc && !isSeq(listed)) {
         throw new BadRequestException(`tasks/${suiteSlug}/suite.yaml has no task list to add to`);

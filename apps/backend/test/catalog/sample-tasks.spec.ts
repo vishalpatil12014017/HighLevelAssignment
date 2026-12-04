@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { ScorerDefinition } from '@evals/shared';
@@ -173,4 +173,95 @@ describe('the sample catalog', () => {
     }
     expect(checked).toBe(Object.keys(SOLUTIONS).length);
   }, 60_000);
+});
+
+/**
+ * The graded suite: 5 task types at 3 difficulty tiers. Reference solutions sit beside each
+ * task.yaml in reference/ (never in fixtures/, which the agent sees): answer.txt is a correct
+ * final reply, and reference/workspace/ holds the files a correct agent leaves behind (they are
+ * laid over the task's fixtures).
+ */
+describe('the graded suite', () => {
+  let tasks: CatalogTask[];
+  let catalog: Catalog;
+  const dirs: string[] = [];
+  beforeAll(async () => {
+    catalog = await loadCatalog(REPO_ROOT);
+    tasks = catalog.suites.find((s) => s.slug === 'graded')?.tasks ?? [];
+  });
+  afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
+
+  function workspace(task: CatalogTask, files: Record<string, string> = {}): string {
+    const dir = mkdtempSync(path.join(tmpdir(), 'evals-graded-'));
+    dirs.push(dir);
+    for (const f of [...task.fixtures, ...Object.entries(files).map(([p, content]) => ({ path: p, content }))]) {
+      mkdirSync(path.dirname(path.join(dir, f.path)), { recursive: true });
+      writeFileSync(path.join(dir, f.path), f.content);
+    }
+    return dir;
+  }
+
+  function readTree(dir: string, prefix = ''): Record<string, string> {
+    if (!existsSync(dir)) return {};
+    const out: Record<string, string> = {};
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) Object.assign(out, readTree(path.join(dir, entry.name), rel));
+      else out[rel] = readFileSync(path.join(dir, entry.name), 'utf8');
+    }
+    return out;
+  }
+
+  it('has all 5 task types at each of 3 tiers, more time for harder tiers, and cites its benchmark tasks', () => {
+    const byLevel = new Map<string, string[]>();
+    for (const t of tasks) byLevel.set(t.difficulty ?? '?', [...(byLevel.get(t.difficulty ?? '?') ?? []), t.slug]);
+    expect(tasks).toHaveLength(15);
+    expect([...byLevel.keys()]).toEqual(['1 easy', '2 medium', '3 hard']);
+    for (const slugs of byLevel.values())
+      expect(slugs.map((s) => s.split('-')[1]).sort()).toEqual(['agent', 'coding', 'data', 'math', 'writing']);
+    const limits = [...byLevel.values()].map((slugs) => tasks.find((t) => t.slug === slugs[0])!.timeoutSec);
+    expect(limits).toEqual([...limits].sort((a, b) => a - b));
+    for (const t of tasks.filter((t) => /-(math|coding)$/.test(t.slug))) expect(t.source?.license, t.slug).toBe('MIT');
+  });
+
+  it('fails every task when the agent does nothing', async () => {
+    for (const task of tasks) {
+      const verdict = await scoring.scoreTrial(
+        task.scorers,
+        { prompt: task.prompt, finalText: '', events: [], workspaceDir: workspace(task), fixtures: task.fixtures },
+        ctx,
+      );
+      expect(verdict.passed, `${task.slug} passed without any work`).toBe(false);
+    }
+  }, 180_000);
+
+  // Judged tasks need the real judge; their reference answers are graded by the opt-in live test
+  // (test/scoring/judge.live.spec.ts). Here they must have a reference answer and a rubric.
+  it('passes every task with its reference solution (judge scorers aside)', async () => {
+    for (const task of tasks) {
+      if (task.scorers.some((s) => s.type === 'llm_judge')) {
+        const answer = path.join(REPO_ROOT, 'tasks', 'graded', task.slug, 'reference', 'answer.txt');
+        expect(readFileSync(answer, 'utf8').trim(), task.slug).not.toBe('');
+      }
+      const checkable = task.scorers.filter((s) => s.type !== 'llm_judge');
+      if (checkable.length === 0) continue;
+      const reference = path.join(REPO_ROOT, 'tasks', 'graded', task.slug, 'reference');
+      const answer = path.join(reference, 'answer.txt');
+      const verdict = await scoring.scoreTrial(
+        checkable,
+        {
+          prompt: task.prompt,
+          finalText: existsSync(answer) ? readFileSync(answer, 'utf8') : '',
+          events: [],
+          workspaceDir: workspace(task, readTree(path.join(reference, 'workspace'))),
+          fixtures: task.fixtures,
+        },
+        ctx,
+      );
+      const failed = verdict.results
+        .filter((r) => r.required && !r.passed)
+        .map((r) => `${r.name}: ${r.reason} ${JSON.stringify(r.details ?? {}).slice(0, 300)}`);
+      expect(failed, task.slug).toEqual([]);
+    }
+  }, 300_000);
 });

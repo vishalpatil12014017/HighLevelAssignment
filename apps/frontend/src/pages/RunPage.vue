@@ -4,6 +4,7 @@ import { computed, ref } from 'vue';
 import { useCancelRun, useExperiment, useRun, useRunReport } from '@/api/queries';
 import CiScale from '@/components/charts/CiScale.vue';
 import PassRateBars from '@/components/charts/PassRateBars.vue';
+import JudgeBadges from '@/components/JudgeBadges.vue';
 import ConfigDot from '@/components/ConfigDot.vue';
 import ProblemsAlert from '@/components/ProblemsAlert.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
@@ -243,6 +244,39 @@ async function confirmCancel(): Promise<void> {
         </CardContent>
       </Card>
 
+      <Card v-if="report.data.value.byDifficulty.length">
+        <CardHeader>
+          <CardTitle>By difficulty</CardTitle>
+          <CardDescription>
+            Pass rate per difficulty level, easiest first. Descriptive only: each level has too few tasks for a test of
+            its own, so the verdict above covers the whole suite.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Difficulty</TableHead>
+                <TableHead class="text-right">Tasks</TableHead>
+                <TableHead v-for="c in report.data.value.configs" :key="c.label" class="text-right">{{
+                  c.label
+                }}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="d in report.data.value.byDifficulty" :key="d.difficulty">
+                <TableCell>{{ d.difficulty }}</TableCell>
+                <TableCell class="text-right tabular-nums">{{ d.tasks }}</TableCell>
+                <TableCell v-for="c in report.data.value.configs" :key="c.label" class="text-right tabular-nums">
+                  {{ pct(d.byConfig[c.label]?.passRate) }}
+                  <span class="text-xs text-muted-foreground">({{ d.byConfig[c.label]?.counted ?? 0 }})</span>
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <CardTitle>Per task</CardTitle>
@@ -263,7 +297,11 @@ async function confirmCancel(): Promise<void> {
             </TableHeader>
             <TableBody>
               <TableRow v-for="t in differingFirst" :key="t.taskId" :class="{ 'bg-muted/60': t.differs }">
-                <TableCell>{{ t.name }}</TableCell>
+                <TableCell>
+                  <JudgeBadges :types="t.judgedBy ?? []" class="mr-1" />
+                  {{ t.name }}
+                  <Badge v-if="t.difficulty" variant="outline" class="ml-1">{{ t.difficulty }}</Badge>
+                </TableCell>
                 <TableCell v-for="c in report.data.value.configs" :key="c.label" class="text-right tabular-nums">
                   {{ pct(t.byConfig[c.label]?.passRate) }}
                   <span class="text-xs text-muted-foreground">({{ t.byConfig[c.label]?.counted ?? 0 }})</span>

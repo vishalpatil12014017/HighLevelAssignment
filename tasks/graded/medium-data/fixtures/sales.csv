@@ -1,0 +1,11 @@
+region,amount
+North,"$1,200.50"
+ south ,300
+NORTH,99.50
+
+East,"$2,000"
+region,amount
+south,"$1,000.25"
+east , 15
+West,
+west,40

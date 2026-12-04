@@ -1,0 +1,14 @@
+# Copied from tasks/core/orders-total (same task, placed in the easy tier of the graded suite).
+name: "Data, easy: Total from a CSV file"
+difficulty: "1 easy"
+timeoutSec: 180
+tags: [data, graded, core]
+prompt: >-
+  The file orders.csv in the current directory lists orders. What is the total quantity
+  ordered for the product "widget"? You may show your work; end your reply with a final line
+  of the form "ANSWER: <number>".
+scorers:
+  - type: regex
+    name: correct total on the ANSWER line
+    pattern: "^[ \\t*_>#]*ANSWER[ \\t*_]*:[ \\t*_]*(?:\\$|\\\\\\(|\\\\boxed\\{)?[ \\t]*(?:26)[ \\t]*(?:\\$|\\\\\\)|\\})?[ \\t*_.]*$(?![\\s\\S]*\\bANSWER[ \\t*_]*:)"
+    flags: im

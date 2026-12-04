@@ -134,7 +134,25 @@ export async function checkSetup({ ports, root = REPO_ROOT, env = process.env } 
       'Install it: `curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash` (or set HERMES_BIN). Runs need it; browsing does not.',
     );
 
+  // The APPS tasks' hidden tests run the agent's solution.py with python3.
+  const python = await commandVersion('python3', ['--version']);
+  if (python) add('ok', python);
+  else
+    add(
+      'warn',
+      'python3 not found',
+      'Install Python 3 to run the APPS coding tasks; everything else works without it.',
+    );
+
   return { ok: !results.some((r) => r.level === 'block'), results };
+}
+
+function commandVersion(bin, args) {
+  return new Promise((resolve) => {
+    execFile(bin, args, { timeout: 10_000 }, (err, stdout, stderr) =>
+      resolve(err ? null : `${stdout}${stderr}`.split('\n')[0].trim()),
+    );
+  });
 }
 
 export function printResults({ results }) {

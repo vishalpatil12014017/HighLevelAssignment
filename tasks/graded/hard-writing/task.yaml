@@ -1,0 +1,27 @@
+name: "Writing, hard: an incident report for managers from a server log"
+difficulty: "3 hard"
+timeoutSec: 600
+tags: [writing, graded, judged]
+prompt: |-
+  incident.log is the server log of an outage. Write a short incident report for non-technical
+  managers: one paragraph of at most 120 words that says when the problem started and ended (in
+  UTC), what customers experienced and how many attempts were affected, what caused it, and how it
+  was fixed. Use only facts from the log, and explain any technical term in plain words. Reply with
+  only the report.
+scorers:
+  - type: llm_judge
+    name: "accurate, complete and plain incident report"
+    passThreshold: 0.7
+    # The judge gets the log itself, so it can tell facts from the log from invented ones.
+    referenceFiles: [incident.log]
+    rubric: >-
+      The server log is given in the <reference> section. Score 1.0 if the report covers all five
+      points: (1) the problem started at about 14:03 UTC (the first errors; mentioning the 14:02
+      release as context is fine) and ended at about 14:35 UTC (14:31, when the rollback finished,
+      is also acceptable); (2) customers could not complete checkout, with the number from the
+      log: 1,284 of 6,950 checkout attempts failed (about 18%); (3) the cause: the new gift-card
+      lookup in release 2.4.1 did not give its database connections back, so the service ran out
+      of them; (4) the fix: going back to the previous version, 2.4.0; (5) one paragraph of at most
+      120 words, in plain language for managers. Deduct 0.2 for each point that is missing or
+      wrong, and 0.3 for any fact that is not in the log, such as blaming the email or search
+      service.

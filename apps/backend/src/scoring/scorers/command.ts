@@ -49,13 +49,25 @@ export function scoreCommand(def: ScorerOf<'command'>, outcome: TrialOutcome): P
       clearTimeout(timer);
       const details = { exitCode: code, signal, durationMs: Date.now() - started, stdout, stderr };
       if (timedOut) {
-        resolve(check(false, `Command timed out after ${def.timeoutSec}s: ${def.run}`, details));
+        resolve(check(false, `Command timed out after ${def.timeoutSec}s: ${shorten(def.run)}`, details));
         return;
       }
       const passed = code === def.expectExitCode;
       resolve(
-        check(passed, `Command "${def.run}" exited with ${code ?? signal}; expected ${def.expectExitCode}.`, details),
+        check(
+          passed,
+          `Command "${shorten(def.run)}" exited with ${code ?? signal}; expected ${def.expectExitCode}.`,
+          details,
+        ),
       );
     });
   });
+}
+
+/**
+ * Commands can embed whole test files (benchmark tasks carry their hidden tests this way); the
+ * reason shows only the start. The output the command printed is kept in the details.
+ */
+export function shorten(run: string, max = 200): string {
+  return run.length > max ? `${run.slice(0, max)}… (${run.length} characters)` : run;
 }

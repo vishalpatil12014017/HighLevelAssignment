@@ -148,4 +148,27 @@ describe('buildReport', () => {
     const data = [...trials('t0', 'a', 'passed'), ...trials('t0', 'b', 'failed')];
     expect(buildReport('run', 'completed', snapshot(1), data).comparisons[0]!.verdict).toBe('insufficient_data');
   });
+
+  it('breaks pass rates down by difficulty, in suite order, and leaves it empty without labels', () => {
+    const snap = snapshot(4);
+    const labels = ['Level 1', 'Level 1', 'Level 5', 'Level 5'];
+    snap.tasks.forEach((t, i) => (t.difficulty = labels[i]));
+    const data = [
+      ...trials('t0', 'a', 'passed'),
+      ...trials('t0', 'b', 'passed'),
+      ...trials('t1', 'a', 'passed'),
+      ...trials('t1', 'b', 'passed'),
+      ...trials('t2', 'a', 'failed'),
+      ...trials('t2', 'b', 'passed'),
+      ...trials('t3', 'a', 'failed'),
+      ...trials('t3', 'b', 'cancelled'), // excluded, not counted
+    ];
+    const report = buildReport('run', 'completed', snap, data);
+    expect(report.byDifficulty).toEqual([
+      { difficulty: 'Level 1', tasks: 2, byConfig: { A: { passRate: 1, counted: 6 }, B: { passRate: 1, counted: 6 } } },
+      { difficulty: 'Level 5', tasks: 2, byConfig: { A: { passRate: 0, counted: 6 }, B: { passRate: 1, counted: 3 } } },
+    ]);
+    expect(report.tasks.map((t) => t.difficulty)).toEqual(labels);
+    expect(buildReport('run', 'completed', snapshot(2), []).byDifficulty).toEqual([]);
+  });
 });

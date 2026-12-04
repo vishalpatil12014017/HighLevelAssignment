@@ -1,0 +1,9 @@
+name: "Graded: GPT-4.1 Nano vs Sonnet 5.5"
+description: >-
+  Hypothesis, written before the run: Sonnet 5.5 passes more tasks than GPT-4.1 Nano overall,
+  and the gap grows with difficulty: close on easy tasks, large on hard ones. Writing is graded
+  by an LLM judge against a rubric; every other task is checked by a fixed rule on its result.
+suite: graded
+configs: [gpt-4-1-nano, sonnet] # the first config is the baseline (A)
+trialsPerTask: 3
+profileScope: trial

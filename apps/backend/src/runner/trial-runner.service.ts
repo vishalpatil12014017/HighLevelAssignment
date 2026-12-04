@@ -74,10 +74,14 @@ export class TrialRunner {
         },
         { judge },
       );
-      // The repository holds every task's expected answer; other profiles hold other trials' work.
+      // The repository holds every task's expected answer; other profiles hold other trials' work;
+      // and this app's own API serves the task definitions to anything on this machine.
       const violation = findIntegrityViolation(
         execution.events,
-        [...new Set([REPO_ROOT, this.config.catalog.dir, this.config.runner.hermesRoot])],
+        [
+          ...new Set([REPO_ROOT, this.config.catalog.dir, this.config.runner.hermesRoot]),
+          ...appAddresses(this.config.port),
+        ],
         [this.root.profileDir(job.profileName)],
       );
       await this.save(job, judge, execution, verdict, startedAt, violation);
@@ -157,6 +161,11 @@ export class TrialRunner {
     await rm(this.executor.trialDir(job), { recursive: true, force: true });
     if (job.ownsProfile) await rm(this.root.profileDir(job.profileName), { recursive: true, force: true });
   }
+}
+
+/** Ways an agent could address this app's API (and the dev server's proxy to it) from the same machine. */
+export function appAddresses(port: number): string[] {
+  return [port, 5173].flatMap((p) => [`localhost:${p}`, `127.0.0.1:${p}`, `[::1]:${p}`, `0.0.0.0:${p}`]);
 }
 
 /**

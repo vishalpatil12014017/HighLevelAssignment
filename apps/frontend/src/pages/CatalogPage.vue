@@ -3,6 +3,7 @@ import { Plus, RefreshCw } from '@lucide/vue';
 import { ref, watchEffect } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import { useConfigs, useSuite, useSuites, useSyncCatalog } from '@/api/queries';
+import JudgeBadges from '@/components/JudgeBadges.vue';
 import ProblemsAlert from '@/components/ProblemsAlert.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -10,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { judgedBy } from '@/lib/judging';
 
 const route = useRoute();
 const suites = useSuites();
@@ -97,7 +99,9 @@ const summary = (c: { created: number; updated: number; archived: number; unchan
               <li v-for="(t, i) in suite.data.value.tasks" :key="t.id" class="space-y-2 py-3 text-sm">
                 <p class="flex flex-wrap items-center gap-2">
                   <span class="text-muted-foreground tabular-nums">{{ i + 1 }}.</span>
+                  <JudgeBadges :types="judgedBy(t.scorers)" />
                   <strong>{{ t.name }}</strong>
+                  <Badge v-if="t.difficulty" variant="secondary">{{ t.difficulty }}</Badge>
                   <Badge v-for="tag in t.tags" :key="tag" variant="outline">{{ tag }}</Badge>
                   <span class="text-xs text-muted-foreground">limit {{ t.timeoutSec }} s</span>
                 </p>
@@ -106,6 +110,13 @@ const summary = (c: { created: number; updated: number; archived: number; unchan
                   <Badge v-for="(s, j) in t.scorers" :key="j" variant="secondary"
                     >{{ s.type }}<template v-if="!s.required"> · optional</template>: {{ s.name ?? s.type }}</Badge
                   >
+                </p>
+                <p v-if="t.source" class="pl-6 text-xs text-muted-foreground">
+                  From {{ t.source.benchmark }} ({{ t.source.license }}),
+                  <a v-if="t.source.url" :href="t.source.url" target="_blank" rel="noreferrer" class="underline">{{
+                    t.source.id
+                  }}</a>
+                  <template v-else>{{ t.source.id }}</template>
                 </p>
                 <p v-if="t.fixtures.length" class="pl-6 text-xs text-muted-foreground">
                   Files: <code v-for="f in t.fixtures" :key="f.path" class="mr-2">{{ f.path }}</code>

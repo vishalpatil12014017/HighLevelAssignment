@@ -1,0 +1,27 @@
+name: "Graded: 5 task types x 3 difficulty tiers"
+description: >-
+  15 tasks: five task types (maths, coding, files and data, writing, multi-step agent work) at
+  three difficulty tiers (1 easy, 2 medium, 3 hard), with more time for harder tasks (3, 5 and
+  10 minutes). Maths and coding come from public benchmarks (MATH Levels 1/3/5 and APPS
+  introductory/interview/competition, MIT; see tasks/BENCHMARKS.md) and keep their source. Five
+  tasks are copied from the core suite; the others were written for this suite, with tiers set
+  by explicit rules (more files and steps, messy input, hidden edge cases, exceptions). Writing
+  is graded by an LLM judge against a rubric (the medium and hard tasks give the judge the
+  source text); every other task is checked by a fixed rule. Each task has a reference solution
+  in reference/.
+tasks:
+  - easy-math
+  - easy-coding
+  - easy-data
+  - easy-writing
+  - easy-agent
+  - medium-math
+  - medium-coding
+  - medium-data
+  - medium-writing
+  - medium-agent
+  - hard-math
+  - hard-coding
+  - hard-data
+  - hard-writing
+  - hard-agent

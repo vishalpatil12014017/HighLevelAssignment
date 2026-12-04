@@ -49,6 +49,8 @@ export class CatalogController {
         name: t.name,
         prompt: t.prompt,
         timeoutSec: t.timeoutSec,
+        difficulty: t.difficulty,
+        source: t.source,
         tags: t.tags,
         scorers: t.scorers,
         fixtures: (t.fixtures as Array<{ path: string; content: string }>).map((f) => ({

@@ -1,0 +1,24 @@
+name: "Data, hard: net revenue by country from four files"
+difficulty: "3 hard"
+timeoutSec: 600
+tags: [data, graded]
+prompt: |-
+  Build report.csv with the net revenue per customer country, in US dollars, from customers.csv,
+  orders.csv, refunds.csv and rates.json. Rules:
+  1. Net revenue of an order = its amount minus its refunds, both in the order's currency.
+  2. Convert to US dollars with rates.json (US dollars per unit of each currency).
+  3. Leave out test customers (test = yes) and orders from customers not in customers.csv.
+  4. Ignore refunds for orders that are not in orders.csv.
+  5. A customer without a country counts as country "unknown".
+  6. Write the header country,net_usd, then one row per country with the total rounded to two
+     decimals (for example 12.50), sorted by net_usd from high to low, then by country.
+scorers:
+  - type: file
+    name: "report.csv has the right totals"
+    path: "report.csv"
+    equals: |
+      country,net_usd
+      US,230.50
+      DE,110.00
+      unknown,100.00
+      GB,31.25

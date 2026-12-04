@@ -99,9 +99,18 @@ export async function loadCatalog(root: string): Promise<Catalog> {
     const slug = slugOf(suiteDir, path.basename(suiteDir));
     const suite = await readYaml(path.join(suiteDir, 'suite.yaml'), SuiteFileSchema);
     if (!slug || !suite) continue;
+    // `from`: the task folders live in another suite's folder.
+    const tasksDir = suite.from ? path.join(root, 'tasks', suite.from) : suiteDir;
+    if (suite.from && !(await isDirectory(tasksDir))) {
+      errors.push({
+        file: rel(path.join(suiteDir, 'suite.yaml')),
+        message: `from: no suite folder tasks/${suite.from}`,
+      });
+      continue;
+    }
     const tasks: CatalogTask[] = [];
     for (const [position, taskSlug] of suite.tasks.entries()) {
-      const taskDir = path.join(suiteDir, taskSlug);
+      const taskDir = path.join(tasksDir, taskSlug);
       const data = await readYaml(path.join(taskDir, 'task.yaml'), TaskFileSchema);
       if (!data) continue;
       const fixtures = await readFixtures(path.join(taskDir, 'fixtures'), errors, rel);
@@ -175,6 +184,14 @@ async function readFixtures(dir: string, errors: CatalogError[], rel: (p: string
   }
   await walk(dir);
   return fixtures;
+}
+
+async function isDirectory(dir: string): Promise<boolean> {
+  try {
+    return (await stat(dir)).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 async function yamlFiles(dir: string): Promise<string[]> {

@@ -34,6 +34,8 @@ model Task {
   scorers    Json /// list of scorer definitions, validated with zod
   tags       Json
   timeoutSec Int       @default(120)
+  difficulty String? /// the task's difficulty label, e.g. "Level 3" (benchmarks keep their own labels)
+  source     Json? /// where a task comes from (benchmark, id, url, licence); null for tasks written here
   position   Int       @default(0) /// order inside the suite (used by sequence scope)
   sourceHash String
   archived   Boolean   @default(false)

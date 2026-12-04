@@ -1,0 +1,6 @@
+id,name,country,test
+c1,Acme,DE,no
+c2,Globex,US,no
+c3,Initech,US,yes
+c4,Umbrella,,no
+c5,Hooli,GB,no

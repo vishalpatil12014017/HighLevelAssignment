@@ -194,10 +194,14 @@ describe('New task form', () => {
     await wrapper.find('#task-name').setValue('Say hi');
     await wrapper.find('#prompt').setValue('Reply with only: hi');
     await wrapper.find('#scorer-0-expected').setValue('hi');
+    await wrapper.find('#difficulty').setValue('easy');
     await submit(wrapper);
     expect(posted[0]!.body).toMatchObject({
       suite: 'core',
-      task: { scorers: [{ type: 'exact', expected: 'hi', caseSensitive: false, required: true }] },
+      task: {
+        difficulty: 'easy',
+        scorers: [{ type: 'exact', expected: 'hi', caseSensitive: false, required: true }],
+      },
       fixtures: [],
     });
   });

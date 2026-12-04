@@ -1,0 +1,15 @@
+# Copied from tasks/core/greeting-file (same task, placed in the easy tier of the graded suite).
+name: "Agent, easy: Write a file"
+difficulty: "1 easy"
+timeoutSec: 180
+tags: [agent, graded, core]
+prompt: 'Create a file named greeting.txt in the current directory containing exactly the text: Hello, evals!'
+scorers:
+  - type: file
+    name: greeting.txt has the exact text
+    path: greeting.txt
+    equals: Hello, evals!
+  - type: tool_call
+    name: used the write_file tool
+    tool: write_file
+    required: false # writing via the terminal is fine too; this is extra signal only

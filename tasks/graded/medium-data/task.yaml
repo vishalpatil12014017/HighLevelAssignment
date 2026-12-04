@@ -1,0 +1,23 @@
+name: "Data, medium: totals from a messy export"
+difficulty: "2 medium"
+timeoutSec: 300
+tags: [data, graded]
+prompt: |-
+  sales.csv is a messy export: region names have inconsistent case and spaces, amounts may have a
+  $ sign and thousands separators, the header row repeats in the middle, and there are blank lines.
+  Rows with a missing amount count as 0. Write region_totals.json: a JSON object mapping each region
+  name (lowercase, no surrounding spaces) to its total amount as a number.
+scorers:
+  - type: command
+    name: "region_totals.json has the right totals"
+    run: |
+      node -e '
+      const fs = require("fs");
+      if (!fs.existsSync("region_totals.json")) { console.log("region_totals.json was not written"); process.exit(1); }
+      const got = JSON.parse(fs.readFileSync("region_totals.json", "utf8"));
+      const want = { east: 2015, north: 1300, south: 1300.25, west: 40 };
+      const keys = Object.keys(got).sort();
+      if (JSON.stringify(keys) !== JSON.stringify(Object.keys(want).sort())) { console.log("regions:", keys.join(", ")); process.exit(1); }
+      for (const k of keys) if (typeof got[k] !== "number" || Math.abs(got[k] - want[k]) > 1e-9) { console.log(k, "=", got[k], "expected", want[k]); process.exit(1); }
+      console.log("all totals right");
+      '

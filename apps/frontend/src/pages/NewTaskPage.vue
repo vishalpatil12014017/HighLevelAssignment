@@ -25,6 +25,7 @@ const name = ref('');
 const prompt = ref('');
 const timeoutSec = ref(180);
 const tags = ref('');
+const difficulty = ref('');
 const fixtures = ref<Array<{ path: string; content: string }>>([]);
 const scorers = ref<ScorerDraft[]>([newScorerDraft()]);
 
@@ -61,6 +62,7 @@ async function submit(): Promise<void> {
       name: name.value.trim(),
       prompt: prompt.value,
       timeoutSec: Number(timeoutSec.value),
+      ...(difficulty.value.trim() ? { difficulty: difficulty.value.trim() } : {}),
       tags: splitList(tags.value),
       // Drop reference files whose fixture was removed after they were ticked.
       scorers: scorers.value.map((s) =>
@@ -129,10 +131,14 @@ async function submit(): Promise<void> {
               required
             />
           </div>
-          <div class="grid gap-4 sm:grid-cols-2">
+          <div class="grid gap-4 sm:grid-cols-3">
             <div class="space-y-2">
               <Label for="timeout">Time limit (seconds)</Label>
               <Input id="timeout" v-model.number="timeoutSec" type="number" min="1" max="3600" />
+            </div>
+            <div class="space-y-2">
+              <Label for="difficulty">Difficulty (optional)</Label>
+              <Input id="difficulty" v-model="difficulty" placeholder="e.g. easy, hard, Level 3" maxlength="40" />
             </div>
             <div class="space-y-2">
               <Label for="tags">Tags (optional, comma-separated)</Label>

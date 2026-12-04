@@ -24,7 +24,10 @@ const BASE: Record<string, string> = {
   'tasks/demo/suite.yaml': 'name: Demo\ntasks: [one, two]\n',
   'tasks/demo/one/task.yaml': "name: One\nprompt: Say 1\nscorers:\n  - type: exact\n    expected: '1'\n",
   'tasks/demo/one/fixtures/input.txt': 'hello\n',
-  'tasks/demo/two/task.yaml': "name: Two\nprompt: Say 2\nscorers:\n  - type: exact\n    expected: '2'\n",
+  'tasks/demo/two/task.yaml':
+    "name: Two\nprompt: Say 2\ndifficulty: Level 3\nsource:\n  benchmark: MATH\n  id: algebra/test/7\n  license: MIT\nscorers:\n  - type: exact\n    expected: '2'\n",
+  'tasks/demo-small/suite.yaml': 'name: Demo small\nfrom: demo\ntasks: [two]\n',
+  'tasks/borrows-missing/suite.yaml': 'name: Broken\nfrom: no-such-suite\ntasks: [one]\n',
   'experiments/demo-exp.yaml': 'name: Demo experiment\nsuite: demo\nconfigs: [alpha, beta]\ntrialsPerTask: 2\n',
 };
 
@@ -62,15 +65,25 @@ describe('catalog sync and API', () => {
   it('imports valid files, reports invalid ones, and serves them', async () => {
     const result = await sync();
     expect(result.configs).toMatchObject({ created: 2 });
-    expect(result.suites).toMatchObject({ created: 1 });
-    expect(result.tasks).toMatchObject({ created: 2 });
+    expect(result.suites).toMatchObject({ created: 2 });
+    expect(result.tasks).toMatchObject({ created: 3 }); // demo-small has its own row for the task it reuses
     expect(result.experiments).toMatchObject({ created: 1 });
-    expect(result.errors).toHaveLength(1);
-    expect(result.errors[0].file).toBe(path.join('configs', 'broken.yaml'));
+    expect(result.errors.map((e: { file: string; message: string }) => [e.file, e.message])).toEqual([
+      [path.join('configs', 'broken.yaml'), expect.stringContaining('model')],
+      [path.join('tasks', 'borrows-missing', 'suite.yaml'), 'from: no suite folder tasks/no-such-suite'],
+    ]);
+    // A suite with `from` reuses another suite's task folders.
+    const small = (await api().get('/api/suites/demo-small').expect(200)).body;
+    expect(small.tasks.map((t: { slug: string; prompt: string }) => [t.slug, t.prompt])).toEqual([['two', 'Say 2']]);
 
     const suite = (await api().get('/api/suites/demo').expect(200)).body;
     expect(suite.tasks.map((t: { slug: string }) => t.slug)).toEqual(['one', 'two']);
     expect(suite.tasks[0].fixtures).toEqual([{ path: 'input.txt', bytes: 6 }]);
+    expect(suite.tasks[0]).toMatchObject({ difficulty: null, source: null });
+    expect(suite.tasks[1]).toMatchObject({
+      difficulty: 'Level 3',
+      source: { benchmark: 'MATH', id: 'algebra/test/7', license: 'MIT' },
+    });
 
     const configs = (await api().get('/api/configs').expect(200)).body;
     expect(configs.map((c: { slug: string }) => c.slug)).toEqual(['alpha', 'beta']);
@@ -110,7 +123,7 @@ describe('catalog sync and API', () => {
     expect((await api().get('/api/experiments').expect(200)).body).toEqual([]);
 
     const again = await sync();
-    expect(again.tasks).toMatchObject({ created: 0, updated: 0, unchanged: 1, archived: 0 });
+    expect(again.tasks).toMatchObject({ created: 0, updated: 0, unchanged: 2, archived: 0 });
   });
 
   it('creates experiments from the API and validates them', async () => {

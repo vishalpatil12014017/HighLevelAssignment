@@ -19,11 +19,25 @@ export const ConfigFileSchema = z.strictObject({
   settings: AgentSettingsSchema.default({}),
 });
 
-/** tasks/<suite>/suite.yaml — `tasks` lists task folders in run order. */
+/**
+ * tasks/<suite>/suite.yaml — `tasks` lists task folders in run order. With `from`, the task
+ * folders are read from another suite's folder (tasks/<from>/), so a smaller suite can reuse
+ * tasks without copying them.
+ */
 export const SuiteFileSchema = z.strictObject({
   name: z.string().min(1),
   description: z.string().default(''),
+  from: SlugSchema.optional(),
   tasks: z.array(SlugSchema).min(1).refine(unique, 'task names must be unique'),
+});
+
+/** Where a task comes from, for tasks taken from a public benchmark. */
+export const TaskSourceSchema = z.strictObject({
+  benchmark: z.string().min(1),
+  /** The item's id in the benchmark, e.g. "algebra/test/123". */
+  id: z.string().min(1),
+  url: z.url().optional(),
+  license: z.string().min(1),
 });
 
 /** tasks/<suite>/<task>/task.yaml — files in the task's fixtures/ folder are copied into the workspace. */
@@ -31,6 +45,12 @@ export const TaskFileSchema = z.strictObject({
   name: z.string().min(1),
   prompt: z.string().min(1),
   timeoutSec: z.number().int().min(1).max(3600).default(180),
+  /**
+   * A difficulty label, e.g. "Level 3" or "interview". Benchmarks keep their own labels; the
+   * report groups results by it, in suite order.
+   */
+  difficulty: z.string().min(1).max(40).optional(),
+  source: TaskSourceSchema.optional(),
   tags: z.array(z.string()).default([]),
   scorers: ScorerListSchema,
 });

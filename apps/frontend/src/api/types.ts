@@ -152,6 +152,8 @@ export interface SuiteTask {
   name: string;
   prompt: string;
   timeoutSec: number;
+  difficulty: string | null;
+  source: { benchmark: string; id: string; url?: string; license: string } | null;
   tags: string[];
   scorers: ScorerDefinition[];
   fixtures: Array<{ path: string; bytes: number }>;

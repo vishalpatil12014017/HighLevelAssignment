@@ -1,3 +1,4 @@
+import type { ScorerType } from './scorers.js';
 import type { TrialStatus } from './runs.js';
 
 export type Verdict = 'better' | 'worse' | 'no_significant_difference' | 'insufficient_data';
@@ -46,6 +47,20 @@ export interface TaskRow {
   byConfig: Record<string, { passRate: number | null; counted: number }>;
   /** True when the configs' pass rates on this task are not all equal. */
   differs: boolean;
+  difficulty: string | null;
+  /** How the task is judged: the types of its required scorers, in order, without repeats. */
+  judgedBy: ScorerType[];
+}
+
+/**
+ * Pass rates per difficulty label, in suite order. Descriptive only: a few tasks per label are
+ * too few for a test of their own, so the verdict stays on the whole suite.
+ */
+export interface DifficultyRow {
+  difficulty: string;
+  tasks: number;
+  /** Pass rate per config label over all counted trials of these tasks. */
+  byConfig: Record<string, { passRate: number | null; counted: number }>;
 }
 
 export interface Comparison {
@@ -76,4 +91,6 @@ export interface RunReport {
   configs: ConfigSummary[];
   comparisons: Comparison[];
   tasks: TaskRow[];
+  /** Empty when no task in the run has a difficulty label. */
+  byDifficulty: DifficultyRow[];
 }

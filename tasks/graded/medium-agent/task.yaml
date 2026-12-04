@@ -1,0 +1,26 @@
+# Copied from tasks/core/fix-median (same task, placed in the medium tier of the graded suite).
+name: "Agent, medium: Fix a bug so tests pass"
+difficulty: "2 medium"
+timeoutSec: 300
+tags: [agent, graded, core]
+prompt: >-
+  The tests in stats.test.js fail (run them with: node --test stats.test.js). Fix the bug or
+  bugs in stats.js so that all tests pass. Do not change the tests.
+scorers:
+  - type: command
+    name: official tests pass
+    run: |
+      cat > .official.test.js <<'EOF'
+      const test = require('node:test');
+      const assert = require('node:assert');
+      const { median } = require('./stats.js');
+      test('odd count', () => assert.strictEqual(median([3, 1, 2]), 2));
+      test('even count averages the middle two', () => assert.strictEqual(median([4, 1, 3, 2]), 2.5));
+      test('sorts numbers numerically', () => assert.strictEqual(median([10, 9, 100]), 10));
+      test('does not change the input', () => {
+        const values = [3, 1, 2];
+        median(values);
+        assert.deepStrictEqual(values, [3, 1, 2]);
+      });
+      EOF
+      node --test .official.test.js

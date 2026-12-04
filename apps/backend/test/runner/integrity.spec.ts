@@ -1,6 +1,7 @@
 import type { HermesEvent } from '@evals/shared';
 import { describe, expect, it } from 'vitest';
 import { findIntegrityViolation } from '../../src/runner/integrity.js';
+import { appAddresses } from '../../src/runner/trial-runner.service.js';
 
 const repo = '/home/me/evals';
 const root = '/home/me/.agent-evals/hermes-root';
@@ -47,5 +48,21 @@ describe('findIntegrityViolation', () => {
 
   it('ignores text the agent only says', () => {
     expect(check([{ type: 'text', text: `${repo}/tasks`, timestamp: 0 }])).toBeNull();
+  });
+
+  it("flags calls to this app's own API, which serves the task definitions", () => {
+    const roots = [repo, ...appAddresses(3000)];
+    const curl = (cmd: string): HermesEvent => ({
+      type: 'tool_use',
+      name: 'terminal',
+      tool_call_id: 'c',
+      input: { command: cmd },
+      timestamp: 0,
+    });
+    expect(findIntegrityViolation([curl('curl -s http://127.0.0.1:3000/api/suites/core')], roots, [])).toContain(
+      '127.0.0.1:3000',
+    );
+    expect(findIntegrityViolation([curl('curl localhost:5173/api/suites')], roots, [])).toContain('localhost:5173');
+    expect(findIntegrityViolation([curl('curl -s https://example.com:3000/')], roots, [])).toBeNull();
   });
 });

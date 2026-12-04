@@ -408,6 +408,82 @@ Each entry records what we chose, why, and what we rejected.
 - **Approximate:** the token counts come from Hermes, so the cost is an estimate of what the
   provider bills. For Claude Haiku the OpenRouter price matches Anthropic's own list price.
 
+## D64. One graded suite: 5 task types at 3 difficulty tiers (15 tasks)
+- `tasks/graded/` has 15 tasks: maths, coding, files and data, writing and multi-step agent
+  work, each at three tiers: 1 easy, 2 medium, 3 hard. Time limits grow with the tier (3, 5 and
+  10 minutes).
+- **Maths and coding come from public benchmarks**, MATH and APPS (both MIT): MATH Level 1, 3
+  and 5, and APPS introductory, interview and competition, for easy, medium and hard.
+  `scripts/import-benchmarks.mjs` picks them with a seeded shuffle (seed 42) from pinned dataset
+  versions, so they can be regenerated exactly; nothing is hand-picked. Each records its source,
+  and the MIT notice is in `tasks/BENCHMARKS.md`.
+- **Five tasks are copies of core tasks** (total from a CSV, writing a file, fixing a bug, the
+  short explanation and the one-sentence summary). The CSV total now ends with an `ANSWER:`
+  line, so the data task is checked by its result.
+- **Writing is the one LLM-judged type**, because only a model can grade explanations, summaries
+  and reports: easy is a short explanation, medium a faithful summary of a given article, hard
+  an incident report for managers built from a noisy server log (with a red herring). The
+  medium and hard tasks give the judge the source text (D57). Every other task is checked by a
+  fixed rule. An opt-in live test checks that the real judge passes each reference answer and
+  fails a wrong incident report.
+- **The other tasks were written for this suite**, because no lightweight public benchmark
+  covers those types with difficulty levels. Their tiers follow explicit rules: one step and one
+  file for easy; messy input, several rules or a failing test for medium; several files with
+  exceptions, a detailed specification or a feature across a small project for hard.
+- **Why:** the first sample tasks were too easy to separate models (every model scored 80-100%),
+  and one mixed suite shows *where* models differ, by type and by tier, in one run. 15 tasks
+  keeps a run affordable (2 models x 3 repetitions = 90 trials).
+- **Tried and dropped:** a 25-task version with five levels (and 20/15 subsets of it); one
+  suite of 15 was preferred, keeping the easiest, middle and hardest level of each type. A
+  "following instructions" type was replaced by writing, so the suite uses every kind of
+  scorer, including the LLM judge.
+- **Rejected:** GAIA (gated; its answers must not be published, and this repository is public),
+  Terminal-Bench (every task needs Docker), HumanEval/MBPP (too easy, no levels).
+- **Known bias:** public benchmarks may be in the models' training data, which can inflate
+  scores; this matters less when comparing two models on the same tasks. Our own tiers are
+  judgements until checked against real pass rates.
+
+## D65. Scoring benchmark tasks
+- **MATH:** only problems with a numeric final answer (integer, decimal or fraction) and no
+  diagram are eligible, so they can be checked exactly; this leans the sample away from geometry
+  and symbolic answers. The agent may show its work and ends with an `ANSWER:` line; the regex
+  accepts equivalent forms (`3/4`, `\frac{3}{4}`, `0.75`), bold, `$...$` and a final period, and
+  rejects near misses (`123` or `-12` for 12). Only the last `ANSWER:` line counts.
+- **APPS:** standard-input problems only. The hidden tests (up to 15) travel inside the command
+  scorer, base64-encoded, under 128 KB (Linux's limit for one argument), and are compared token
+  by token, as APPS does. A problem is used only if at least two of the dataset's own reference
+  solutions pass all of its selected tests, which screens out problems with several valid
+  outputs. Validation runs those solutions locally (and in CI) with `python3`.
+- **Why:** after Step 10, format must not decide a capability comparison: both scorers check the
+  result, not the wording.
+
+## D66. Difficulty is a label on the task, reported descriptively
+- Tasks have an optional `difficulty` label and `source`. In the graded suite every task uses
+  the suite's tiers (1 easy, 2 medium, 3 hard); benchmark tasks also keep their original level
+  as a tag (for example "MATH Level 3", "APPS interview").
+- The report adds pass rates per difficulty label, in suite order. No per-level p-values or
+  verdicts: five tasks per tier are too few for a test of their own; the verdict stays on the
+  whole suite.
+
+## D67. The app's own API counts as the evaluation's files
+- The integrity check (D54) also flags tool calls that address this app on the same machine
+  (`localhost`, `127.0.0.1`, `[::1]` or `0.0.0.0` on the API port or the dev server's port):
+  the API serves the task definitions, including expected answers and hidden tests.
+- Long commands are cut to 200 characters in score reasons; the command's own output is kept.
+
+## D68. A suite can reuse another suite's tasks
+- `suite.yaml` may say `from: <suite>`: its task folders are then read from that suite's folder,
+  so a smaller suite can list a subset of a bigger one without copying files, and the two can
+  never drift apart. The web app refuses to add a task to such a suite and says where to add it.
+  (Built for the 25/20/15 versions of the graded suite; kept as a catalog feature.)
+
+## D69. Every task shows how it is judged
+- The catalog and the run report show, in front of each task, the kinds of its required
+  scorers: exact match, regex, file check, tests, tool use or LLM judge (highlighted, because a
+  model grades it). The report's per-task rows carry these kinds (`judgedBy`).
+- **Why:** whether a task is graded by a fixed rule or by another model changes how much to
+  trust a difference on it, so a reader should see it without opening the task.
+
 ## Assumptions
 - A1. The reviewer has an API key for at least one supported provider, or a local
   OpenAI-compatible server.
