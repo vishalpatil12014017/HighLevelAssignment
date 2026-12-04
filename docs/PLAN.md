@@ -126,11 +126,11 @@ frontend is built on real APIs and data (D42).
 
 ## 10. Deliverables checklist
 
-- [ ] Source code in Git with README
-- [ ] Design document (`docs/DESIGN.md`)
-- [ ] Known limits (`docs/LIMITS.md`)
-- [ ] Approximate costs (`docs/COSTS.md`)
-- [ ] Real experiment results (`docs/EXPERIMENT.md`)
+- [x] Source code in Git with README
+- [x] Design document (`docs/DESIGN.md`)
+- [x] Known limits (`docs/LIMITS.md`)
+- [x] Approximate costs (`docs/COSTS.md`)
+- [x] Real experiment results (`docs/EXPERIMENT.md`)
 - [ ] Video of the working system
 
 ## 11. Verified in step 1
