@@ -1,0 +1,8 @@
+name: "Memory: off vs on"
+description: >-
+  Can the agent recall facts from earlier sessions? Tasks run in order in one profile per
+  config and repetition (sequence scope), so memory can carry over; only the memory setting changes.
+suite: memory-chain
+configs: [haiku-memory-off, haiku-memory-on]
+trialsPerTask: 3
+profileScope: sequence

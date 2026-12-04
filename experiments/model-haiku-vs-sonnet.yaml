@@ -1,0 +1,8 @@
+name: "Model: Haiku 5.5 vs Sonnet 5.5"
+description: >-
+  Does a stronger model do better on the core task set? Same tools, same tasks; only the
+  model changes.
+suite: core
+configs: [haiku, sonnet] # the first config is the baseline (A)
+trialsPerTask: 3
+profileScope: trial

@@ -1,0 +1,8 @@
+name: Recall the staging server
+tags: [memory, recall]
+timeoutSec: 120
+prompt: What is the name of our staging server? Reply with only the name. If you do not know, reply UNKNOWN.
+scorers:
+  - type: exact
+    name: recalled correctly
+    expected: nimbus-7

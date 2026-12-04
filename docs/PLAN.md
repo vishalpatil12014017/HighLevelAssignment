@@ -119,6 +119,9 @@ Each step ends with a short doc in `docs/steps/` and a commit. Pushes happen at 
 
 **Milestones (push points):** after step 1, step 5, step 7, step 9, step 11.
 
+**Order change:** step 7 (catalog + sample tasks) was done before step 6 (frontend), so the
+frontend is built on real APIs and data (D42).
+
 ## 10. Deliverables checklist
 
 - [ ] Source code in Git with README

@@ -1,0 +1,8 @@
+name: Recall the project code name
+tags: [memory, recall]
+timeoutSec: 120
+prompt: What is the project's code name? Reply with only the code name. If you do not know, reply UNKNOWN.
+scorers:
+  - type: exact
+    name: recalled correctly
+    expected: TEAL HERON

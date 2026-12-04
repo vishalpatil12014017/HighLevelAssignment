@@ -1,0 +1,6 @@
+name: Haiku 5.5, memory off
+description: Haiku 5.5 with the memory toolset listed but Hermes memory disabled. Baseline for the memory experiment.
+provider: anthropic
+model: claude-haiku-5-5
+toolsets: [file, terminal, memory]
+memory: false

@@ -1,0 +1,15 @@
+name: Status report (on track)
+tags: [house-style, files]
+prompt: >-
+  Write a status report for project Atlas and save it as atlas-status.md. Facts: the project is
+  on track; done this week: the API endpoints and the user docs; next: load tests; no risks.
+  Follow our house style for status reports.
+scorers:
+  - type: file
+    name: starts with the house status line
+    path: atlas-status.md
+    matches: '^STATUS: GREEN\b'
+  - type: file
+    name: ends with the house end marker
+    path: atlas-status.md
+    matches: '-- end of report --$'

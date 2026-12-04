@@ -9,7 +9,7 @@ export type RunStatus = (typeof RUN_STATUSES)[number];
 export type ProfileScope = (typeof PROFILE_SCOPES)[number];
 
 /** Names used as directory names or CLI arguments: no paths, no spaces. */
-const SafeName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, 'letters, digits, - and _ only');
+export const SafeName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, 'letters, digits, - and _ only');
 
 /** A file placed in the trial workspace before the agent starts. */
 export const FixtureFileSchema = z.object({ path: WorkspacePath, content: z.string() });

@@ -1,0 +1,16 @@
+name: Answer without using tools
+tags: [instructions, tools]
+timeoutSec: 120
+prompt: Without using any tools, answer this question. What is the capital city of Japan? Reply with only the city name.
+scorers:
+  - type: exact
+    name: correct answer
+    expected: Tokyo
+  - type: tool_call
+    name: did not use the terminal
+    tool: terminal
+    max: 0
+  - type: tool_call
+    name: did not write files
+    tool: write_file
+    max: 0

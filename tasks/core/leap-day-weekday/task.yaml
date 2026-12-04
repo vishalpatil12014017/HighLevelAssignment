@@ -1,0 +1,8 @@
+name: Weekday of a leap day
+tags: [reasoning]
+timeoutSec: 120
+prompt: On which day of the week did 29 February 2024 fall? Reply with only the day name in English.
+scorers:
+  - type: exact
+    name: correct weekday
+    expected: Thursday

@@ -1,0 +1,5 @@
+name: Sonnet 5.5
+description: Claude Sonnet 5.5 with file and terminal tools. Same setup as "haiku", different model.
+provider: anthropic
+model: claude-sonnet-5-5
+toolsets: [file, terminal]

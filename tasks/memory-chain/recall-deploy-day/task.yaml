@@ -1,0 +1,8 @@
+name: Recall the deploy day
+tags: [memory, recall]
+timeoutSec: 120
+prompt: On which day of the week do we deploy? Reply with only the day. If you do not know, reply UNKNOWN.
+scorers:
+  - type: exact
+    name: recalled correctly
+    expected: Thursday

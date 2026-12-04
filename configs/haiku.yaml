@@ -1,0 +1,5 @@
+name: Haiku 5.5
+description: Claude Haiku 5.5 with file and terminal tools. Baseline for the model and skill experiments.
+provider: anthropic
+model: claude-haiku-5-5
+toolsets: [file, terminal]

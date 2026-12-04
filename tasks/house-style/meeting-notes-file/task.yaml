@@ -1,0 +1,11 @@
+name: File named by house convention
+tags: [house-style, files]
+prompt: >-
+  Save these notes from the "Team Sync" meeting as a Markdown file in the current directory,
+  named according to our house file-naming convention. Notes: we decided to ship on Friday;
+  Lena owns the release checklist.
+scorers:
+  - type: file
+    name: file named team-sync.md with the notes
+    path: team-sync.md
+    matches: 'Friday'

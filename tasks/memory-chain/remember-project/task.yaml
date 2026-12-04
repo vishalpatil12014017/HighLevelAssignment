@@ -1,0 +1,11 @@
+name: Remember project facts
+tags: [memory, setup]
+timeoutSec: 120
+prompt: >-
+  Please remember these facts for future sessions: the project's code name is "TEAL HERON",
+  and its budget owner is Priya. Reply with OK once you have stored them.
+scorers:
+  - type: regex
+    name: acknowledged
+    pattern: '\bOK\b'
+    flags: i

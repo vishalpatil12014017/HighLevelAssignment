@@ -1,0 +1,8 @@
+name: "Skill: house-style off vs on"
+description: >-
+  Does loading the house-style skill help on tasks that ask for the team's conventions?
+  Same model and tools; only the skill changes.
+suite: house-style
+configs: [haiku, haiku-house-style]
+trialsPerTask: 3
+profileScope: trial

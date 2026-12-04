@@ -1,0 +1,11 @@
+name: Changelog entry (bug fix)
+tags: [house-style]
+timeoutSec: 120
+prompt: >-
+  Write a changelog entry for this change, following our house changelog style: we fixed the
+  login timeout that logged users out after five minutes. The change was released on
+  5 March 2026. Reply with only the entry.
+scorers:
+  - type: regex
+    name: house changelog format
+    pattern: '^\s*\[2026-03-05\] fix: [^\n]+\s*$'

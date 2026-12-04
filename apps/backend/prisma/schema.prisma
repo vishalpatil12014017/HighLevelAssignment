@@ -67,6 +67,7 @@ model AgentConfig {
 /// What to compare: one suite, two or more configs, N trials per task.
 model Experiment {
   id            String             @id @default(cuid())
+  slug          String?            @unique /// set for experiments from experiments/*.yaml; null when created in the app
   name          String
   description   String             @default("")
   suiteId       String
@@ -75,6 +76,8 @@ model Experiment {
   profileScope  String             @default("trial") /// trial | sequence
   judgeProvider String?
   judgeModel    String?
+  sourceHash    String?
+  archived      Boolean            @default(false)
   createdAt     DateTime           @default(now())
   configs       ExperimentConfig[]
   runs          Run[]

@@ -1,0 +1,6 @@
+name: Haiku 5.5 + house-style skill
+description: Same as "haiku", with the house-style skill (skills/house-style) loaded.
+provider: anthropic
+model: claude-haiku-5-5
+toolsets: [file, terminal]
+skills: [house-style]

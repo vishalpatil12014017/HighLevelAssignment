@@ -236,6 +236,31 @@ Each entry records what we chose, why, and what we rejected.
   when there are too few tasks to ever reach significance.
 - **Why:** "no significant difference" is easily misread as "the same"; the power note prevents that.
 
+## D38. Catalog layout and sync rules
+- One folder per suite and per task (task.yaml + fixtures/), one file per config and experiment;
+  slugs come from file and folder names. Sync matches by slug, updates on content-hash change,
+  archives what was removed, and reports invalid files without blocking the rest.
+- **Why:** easy to review and diff; a typo in one file does not take the platform down.
+
+## D39. Three purpose-built suites
+- `core` for the model comparison, `house-style` for the skill comparison, `memory-chain` (run with
+  sequence scope) for the memory comparison. Each experiment changes exactly one setting.
+- **Why:** an experiment can only show an effect if its tasks give the feature a chance to matter.
+
+## D40. The tasks themselves are tested
+- Every sample task must fail when the agent does nothing and pass with a reference solution.
+  Coding-task scorers write their own copy of the tests, so agents cannot pass by editing tests.
+- **Why:** a wrong expected answer or a trivially passing task corrupts every result built on it.
+
+## D41. Experiments from YAML and from the app
+- The three shipped experiments are YAML files (reproducible); new ones can be created through
+  the API/UI. App-made experiments have no slug and are never archived by a sync.
+- **Why:** the reviewer's experiments are versioned with the code, while users can still explore.
+
+## D42. Step order: 7 before 6
+- The catalog and experiments API were built before the frontend.
+- **Why:** the frontend needs real endpoints and data; building it first would have meant mocks.
+
 ## Assumptions
 - A1. The reviewer has an API key for at least one supported provider.
 - A2. Runs happen on one machine; no multi-user auth is needed.

@@ -1,0 +1,15 @@
+name: Status report (at risk)
+tags: [house-style, files]
+prompt: >-
+  Write a status report for project Cobalt and save it as cobalt-status.md. Facts: the project
+  is about one week behind schedule; done: the database migration; next: the reporting
+  screens; risk: the designer is on leave next week. Follow our house style for status reports.
+scorers:
+  - type: file
+    name: starts with the house status line
+    path: cobalt-status.md
+    matches: '^STATUS: AMBER\b'
+  - type: file
+    name: ends with the house end marker
+    path: cobalt-status.md
+    matches: '-- end of report --$'

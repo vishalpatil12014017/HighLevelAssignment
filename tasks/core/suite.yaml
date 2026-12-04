@@ -1,0 +1,17 @@
+name: Core
+description: >-
+  Twelve small, mixed tasks: reasoning, reading files, writing files, coding against tests,
+  following instructions, and open-ended answers. Together they use every scorer type.
+tasks:
+  - arithmetic
+  - leap-day-weekday
+  - orders-total
+  - greeting-file
+  - sort-names
+  - json-summary
+  - slugify
+  - fix-median
+  - primary-colors
+  - no-tools-capital
+  - sky-explanation
+  - article-summary

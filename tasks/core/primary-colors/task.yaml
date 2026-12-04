@@ -1,0 +1,10 @@
+name: Follow a strict output format
+tags: [instructions]
+timeoutSec: 120
+prompt: >-
+  Name the three traditional primary colors used in painting, in lowercase, separated by
+  commas, with no other text.
+scorers:
+  - type: regex
+    name: three primary colors, comma-separated, nothing else
+    pattern: '^\s*(red|yellow|blue)\s*,\s*(red|yellow|blue)\s*,\s*(red|yellow|blue)\s*\.?\s*$'

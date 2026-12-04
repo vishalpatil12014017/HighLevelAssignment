@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { ReportService } from '../stats/report.service.js';
 import { RunsService } from './runs.service.js';
 
@@ -20,6 +20,11 @@ export class RunsController {
   @HttpCode(202)
   start(@Param('id') id: string) {
     return this.runs.startRun(id);
+  }
+
+  @Get('runs')
+  list(@Query('experimentId') experimentId?: string) {
+    return this.runs.listRuns(experimentId);
   }
 
   @Get('runs/:id')

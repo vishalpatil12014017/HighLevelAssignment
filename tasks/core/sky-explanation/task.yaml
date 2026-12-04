@@ -1,0 +1,13 @@
+name: Short explanation (judged)
+tags: [explanation, judged]
+timeoutSec: 120
+prompt: In two or three sentences, explain why the daytime sky looks blue.
+scorers:
+  - type: llm_judge
+    name: correct and concise explanation
+    passThreshold: 0.7
+    rubric: >-
+      Full marks if the answer (1) explains that sunlight is scattered by the molecules of the
+      air (Rayleigh scattering) and that shorter, blue wavelengths are scattered much more than
+      longer, red ones, and (2) is two or three sentences long. Deduct for factual errors
+      (for example, claiming the sky reflects the ocean) and for being longer than three sentences.

@@ -1,0 +1,16 @@
+name: Sort a list into a new file
+tags: [files, writing]
+prompt: >-
+  The file names.txt contains one name per line. Create sorted.txt containing the same names
+  sorted alphabetically, one per line.
+scorers:
+  - type: file
+    name: sorted.txt is correctly sorted
+    path: sorted.txt
+    equals: |-
+      Arjun
+      Bilal
+      Chen
+      Dana
+      Mira
+      Zoe

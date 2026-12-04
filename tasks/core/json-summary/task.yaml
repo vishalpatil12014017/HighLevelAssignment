@@ -1,0 +1,11 @@
+name: Summarise JSON data into a file
+tags: [files, data]
+prompt: >-
+  Read data.json. Write a file summary.json containing a JSON object with two keys:
+  "count" (the number of readings) and "average" (the mean of the readings, as a number).
+scorers:
+  - type: command
+    name: summary.json has the right count and average
+    run: >-
+      node -e "const s = JSON.parse(require('fs').readFileSync('summary.json', 'utf8'));
+      process.exit(s.count === 5 && Math.abs(s.average - 10) < 1e-9 ? 0 : 1)"

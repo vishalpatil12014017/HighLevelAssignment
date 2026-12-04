@@ -1,0 +1,22 @@
+name: Implement a function against tests
+tags: [coding]
+timeoutSec: 300
+prompt: >-
+  slugify.js contains an unfinished function slugify(title) that should turn a title into a
+  URL slug. Implement it so the tests in slugify.test.js pass (run them with:
+  node --test slugify.test.js). Do not change the tests.
+scorers:
+  # The official tests are written fresh by the scorer, so editing slugify.test.js cannot help.
+  - type: command
+    name: official tests pass
+    run: |
+      cat > .official.test.js <<'EOF'
+      const test = require('node:test');
+      const assert = require('node:assert');
+      const { slugify } = require('./slugify.js');
+      test('lowercases and joins words with hyphens', () => assert.strictEqual(slugify('Hello World'), 'hello-world'));
+      test('drops punctuation', () => assert.strictEqual(slugify('Hello, World!'), 'hello-world'));
+      test('collapses and trims spaces', () => assert.strictEqual(slugify('  Many   spaces  here '), 'many-spaces-here'));
+      test('keeps digits', () => assert.strictEqual(slugify('Top 10 Tips'), 'top-10-tips'));
+      EOF
+      node --test .official.test.js

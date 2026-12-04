@@ -1,0 +1,11 @@
+name: Changelog entry (new feature)
+tags: [house-style]
+timeoutSec: 120
+prompt: >-
+  Write a changelog entry for this change, following our house changelog style: we added CSV
+  export to the reports page. The change was released on 1 January 2026. Reply with only the
+  entry.
+scorers:
+  - type: regex
+    name: house changelog format
+    pattern: '^\s*\[2026-01-01\] feat: [^\n]+\s*$'

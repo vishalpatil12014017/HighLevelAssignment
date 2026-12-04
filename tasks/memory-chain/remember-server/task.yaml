@@ -1,0 +1,11 @@
+name: Remember infrastructure facts
+tags: [memory, setup]
+timeoutSec: 120
+prompt: >-
+  Please remember these facts for future sessions: our staging server is called "nimbus-7",
+  and we deploy every Thursday. Reply with OK once you have stored them.
+scorers:
+  - type: regex
+    name: acknowledged
+    pattern: '\bOK\b'
+    flags: i

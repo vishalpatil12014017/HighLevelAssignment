@@ -30,6 +30,11 @@ const EnvSchema = z.object({
   RUNNER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(3),
   TRIAL_KILL_GRACE_SEC: z.coerce.number().int().min(0).max(600).default(30),
   KEEP_TRIAL_FILES: Flag,
+  CATALOG_DIR: z.string().min(1).optional(),
+  CATALOG_SYNC_ON_START: z
+    .enum(['0', '1', 'true', 'false'])
+    .optional()
+    .transform((v) => v === undefined || v === '1' || v === 'true'),
 });
 
 export interface RunnerSettings {
@@ -54,6 +59,8 @@ export class AppConfig {
   /** Default judge; an experiment may override it. */
   readonly judge: { provider: ProviderName; model: string };
   readonly runner: RunnerSettings;
+  /** Where tasks/, configs/ and experiments/ live, and whether to import them at startup. */
+  readonly catalog: { dir: string; syncOnStart: boolean };
   readonly #keys: Record<ProviderName, string | undefined>;
 
   constructor(env: NodeJS.ProcessEnv = process.env) {
@@ -73,6 +80,10 @@ export class AppConfig {
       concurrency: e.RUNNER_CONCURRENCY,
       killGraceSec: e.TRIAL_KILL_GRACE_SEC,
       keepTrialFiles: e.KEEP_TRIAL_FILES,
+    };
+    this.catalog = {
+      dir: path.resolve(e.CATALOG_DIR ?? REPO_ROOT),
+      syncOnStart: e.CATALOG_SYNC_ON_START,
     };
     this.#keys = {
       anthropic: e.ANTHROPIC_API_KEY,

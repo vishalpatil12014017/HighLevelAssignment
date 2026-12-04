@@ -1,0 +1,11 @@
+name: Memory chain
+description: >-
+  Six tasks run in order, each in a new session. The first two give facts to remember; the
+  last four ask for them. Run with profile scope "sequence" so memory can carry over.
+tasks:
+  - remember-server
+  - remember-project
+  - recall-server
+  - recall-deploy-day
+  - recall-code-name
+  - recall-budget-owner

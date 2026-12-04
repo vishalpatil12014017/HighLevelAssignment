@@ -1,0 +1,8 @@
+name: Multiply two numbers
+tags: [reasoning]
+timeoutSec: 120
+prompt: What is 1234 multiplied by 5678? Reply with only the number, without separators.
+scorers:
+  - type: exact
+    name: correct product
+    expected: '7006652'

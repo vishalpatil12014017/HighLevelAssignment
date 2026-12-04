@@ -1,0 +1,6 @@
+name: Haiku 5.5, memory on
+description: Same as "haiku-memory-off" with Hermes memory enabled. The only difference between the two arms.
+provider: anthropic
+model: claude-haiku-5-5
+toolsets: [file, terminal, memory]
+memory: true

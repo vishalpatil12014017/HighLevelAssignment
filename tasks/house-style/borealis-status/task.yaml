@@ -1,0 +1,16 @@
+name: Status report (blocked)
+tags: [house-style, files]
+prompt: >-
+  Write a status report for project Borealis and save it as borealis-status.md. Facts: the
+  project is blocked because the vendor has not sent the API credentials; nothing was
+  completed this week; next: escalate to the vendor's account manager. Follow our house style
+  for status reports.
+scorers:
+  - type: file
+    name: starts with the house status line
+    path: borealis-status.md
+    matches: '^STATUS: RED\b'
+  - type: file
+    name: ends with the house end marker
+    path: borealis-status.md
+    matches: '-- end of report --$'

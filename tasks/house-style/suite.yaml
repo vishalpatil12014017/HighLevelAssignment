@@ -1,0 +1,11 @@
+name: House style
+description: >-
+  Six tasks that ask for "our house style" without describing it. The conventions are only
+  in the house-style skill (skills/house-style/SKILL.md), so the skill should make the difference.
+tasks:
+  - atlas-status
+  - borealis-status
+  - cobalt-status
+  - changelog-fix
+  - changelog-feat
+  - meeting-notes-file

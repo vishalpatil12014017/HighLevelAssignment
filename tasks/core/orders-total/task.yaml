@@ -1,0 +1,9 @@
+name: Total from a CSV file
+tags: [files, reading]
+prompt: >-
+  The file orders.csv in the current directory lists orders. What is the total quantity
+  ordered for the product "widget"? Reply with only the number.
+scorers:
+  - type: exact
+    name: correct total
+    expected: '26'

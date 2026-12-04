@@ -29,6 +29,7 @@ export class RunsService {
       },
     });
     if (!experiment) throw new NotFoundException(`Experiment ${experimentId} not found`);
+    if (experiment.archived) throw new BadRequestException('This experiment is archived (its YAML file was removed)');
 
     const parsed = RunSnapshotSchema.safeParse({
       experiment: {
@@ -87,6 +88,34 @@ export class RunsService {
       status: run.status,
       trials: snapshot.tasks.length * snapshot.configs.length * snapshot.experiment.trialsPerTask,
     };
+  }
+
+  /** Most recent runs first, optionally for one experiment, with trial counts per status. */
+  async listRuns(experimentId?: string) {
+    const runs = await this.prisma.run.findMany({
+      where: experimentId ? { experimentId } : {},
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      select: {
+        id: true,
+        status: true,
+        error: true,
+        createdAt: true,
+        startedAt: true,
+        finishedAt: true,
+        experiment: { select: { id: true, name: true } },
+      },
+    });
+    const groups = await this.prisma.trial.groupBy({
+      by: ['runId', 'status'],
+      where: { runId: { in: runs.map((r) => r.id) } },
+      _count: { _all: true },
+    });
+    return runs.map((run) => {
+      const counts = Object.fromEntries(TRIAL_STATUSES.map((s) => [s, 0])) as Record<TrialStatus, number>;
+      for (const g of groups) if (g.runId === run.id) counts[g.status as TrialStatus] = g._count._all;
+      return { ...run, counts };
+    });
   }
 
   async getRun(id: string) {
