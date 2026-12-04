@@ -1,0 +1,101 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
+import type { CreateExperimentInput } from '@evals/shared';
+import { computed, toValue, type MaybeRefOrGetter } from 'vue';
+import { api } from './client';
+import type {
+  AgentConfigView,
+  ExperimentDetail,
+  ExperimentListItem,
+  RunDetail,
+  RunListItem,
+  RunReport,
+  SuiteDetail,
+  SuiteListItem,
+  SyncResult,
+  TrialDetail,
+} from './types';
+
+export const keys = {
+  experiments: ['experiments'] as const,
+  experiment: (id: string) => ['experiment', id] as const,
+  runs: ['runs'] as const,
+  run: (id: string) => ['run', id] as const,
+  report: (id: string) => ['report', id] as const,
+  trial: (id: string) => ['trial', id] as const,
+  suites: ['suites'] as const,
+  suite: (slug: string) => ['suite', slug] as const,
+  configs: ['configs'] as const,
+};
+
+export const useExperiments = () =>
+  useQuery({ queryKey: keys.experiments, queryFn: () => api<ExperimentListItem[]>('/experiments') });
+
+export const useExperiment = (id: MaybeRefOrGetter<string | undefined>) =>
+  useQuery({
+    queryKey: computed(() => keys.experiment(toValue(id) ?? '')),
+    queryFn: () => api<ExperimentDetail>(`/experiments/${toValue(id)}`),
+    enabled: computed(() => !!toValue(id)),
+  });
+
+export const useRuns = () => useQuery({ queryKey: keys.runs, queryFn: () => api<RunListItem[]>('/runs') });
+
+export const useRun = (id: MaybeRefOrGetter<string>) =>
+  useQuery({ queryKey: computed(() => keys.run(toValue(id))), queryFn: () => api<RunDetail>(`/runs/${toValue(id)}`) });
+
+export const useRunReport = (id: MaybeRefOrGetter<string>) =>
+  useQuery({
+    queryKey: computed(() => keys.report(toValue(id))),
+    queryFn: () => api<RunReport>(`/runs/${toValue(id)}/report`),
+  });
+
+export const useTrial = (id: MaybeRefOrGetter<string>) =>
+  useQuery({ queryKey: computed(() => keys.trial(toValue(id))), queryFn: () => api<TrialDetail>(`/trials/${toValue(id)}`) });
+
+export const useSuites = () => useQuery({ queryKey: keys.suites, queryFn: () => api<SuiteListItem[]>('/suites') });
+
+export const useSuite = (slug: MaybeRefOrGetter<string | undefined>) =>
+  useQuery({
+    queryKey: computed(() => keys.suite(toValue(slug) ?? '')),
+    queryFn: () => api<SuiteDetail>(`/suites/${toValue(slug)}`),
+    enabled: computed(() => !!toValue(slug)),
+  });
+
+export const useConfigs = () => useQuery({ queryKey: keys.configs, queryFn: () => api<AgentConfigView[]>('/configs') });
+
+export function useStartRun() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (experimentId: string) =>
+      api<{ id: string; status: string; trials: number }>(`/experiments/${experimentId}/runs`, { method: 'POST' }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: keys.experiments });
+      void client.invalidateQueries({ queryKey: ['experiment'] });
+      void client.invalidateQueries({ queryKey: keys.runs });
+    },
+  });
+}
+
+export function useCancelRun() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (runId: string) => api<{ id: string; status: string }>(`/runs/${runId}/cancel`, { method: 'POST' }),
+    onSuccess: (_data, runId) => void client.invalidateQueries({ queryKey: keys.run(runId) }),
+  });
+}
+
+export function useCreateExperiment() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateExperimentInput) =>
+      api<ExperimentDetail>('/experiments', { method: 'POST', body: JSON.stringify(input) }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: keys.experiments }),
+  });
+}
+
+export function useSyncCatalog() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<SyncResult>('/catalog/sync', { method: 'POST' }),
+    onSuccess: () => void client.invalidateQueries(),
+  });
+}

@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { isProviderName } from '../providers/providers.js';
 import { HermesCli } from './hermes/hermes-cli.js';
 import { HermesRootService } from './hermes/hermes-root.service.js';
+import { RunEventsService } from './run-events.service.js';
 import { buildLanes, runPool, type Lane } from './run-lanes.js';
 import { TrialRunner, type JudgeSettings } from './trial-runner.service.js';
 
@@ -21,6 +22,7 @@ export class RunScheduler implements OnModuleInit {
     private readonly cli: HermesCli,
     private readonly root: HermesRootService,
     private readonly config: AppConfig,
+    private readonly events: RunEventsService,
   ) {}
 
   get activeRunId(): string | null {
@@ -90,6 +92,7 @@ export class RunScheduler implements OnModuleInit {
         where: { id: runId },
         data: { status: 'running', startedAt: new Date(), hermesVersion },
       });
+      this.events.publish({ type: 'run', runId, status: 'running' });
 
       const trials = await this.prisma.trial.findMany({
         where: { runId, status: 'queued' },
@@ -137,6 +140,7 @@ export class RunScheduler implements OnModuleInit {
         data: { status, error: error ?? null, finishedAt: new Date() },
       }),
     ]);
+    this.events.publish({ type: 'run', runId, status });
     if (!this.config.runner.keepTrialFiles) {
       await rm(path.join(this.config.runner.trialFilesDir, runId), { recursive: true, force: true });
     }

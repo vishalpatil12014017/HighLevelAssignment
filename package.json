@@ -11,7 +11,7 @@
     "node": "^22.18.0 || >=24.11.0"
   },
   "scripts": {
-    "build": "npm run build -w @evals/shared && npm run build -w @evals/backend",
+    "build": "npm run build -w @evals/shared && npm run build -w @evals/backend && npm run build -w @evals/frontend",
     "typecheck": "npm run build -w @evals/shared && npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present"
   },
@@ -20,6 +20,7 @@
     "@prisma/engines@7.10.1": true,
     "prisma@7.10.1": true,
     "@swc/core@1.16.22": true,
-    "fsevents": false
+    "fsevents": false,
+    "vue-demi": false
   }
 }

@@ -28,7 +28,8 @@ which configuration is better and how confident we can be in that result.
 - **Backend:** NestJS 12 (TypeScript, ES modules), Prisma 7, SQLite
 - **Validation:** zod (schemas shared with the frontend)
 - **Tests:** Vitest
-- **Frontend:** Vue 3 + TypeScript, Vite, Tailwind CSS, shadcn-vue
+- **Frontend:** Vue 3 + TypeScript, Vite, Tailwind CSS v4, shadcn-vue, TanStack Query; live
+  updates over server-sent events (details in `docs/steps/06-frontend.md`)
 - **Agent:** Hermes Agent CLI (Python); models from any Hermes-supported provider (Anthropic, OpenRouter, OpenAI, …)
 - **Shared:** `packages/shared` for TypeScript types used by both apps
 - **Package manager:** npm workspaces

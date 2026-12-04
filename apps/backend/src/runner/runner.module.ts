@@ -3,6 +3,7 @@ import { ScoringModule } from '../scoring/scoring.module.js';
 import { ReportService } from '../stats/report.service.js';
 import { HermesCli } from './hermes/hermes-cli.js';
 import { HermesRootService } from './hermes/hermes-root.service.js';
+import { RunEventsService } from './run-events.service.js';
 import { RunScheduler } from './run-scheduler.service.js';
 import { RunsController } from './runs.controller.js';
 import { RunsService } from './runs.service.js';
@@ -12,6 +13,15 @@ import { TrialRunner } from './trial-runner.service.js';
 @Module({
   imports: [ScoringModule],
   controllers: [RunsController],
-  providers: [HermesCli, HermesRootService, TrialExecutor, TrialRunner, RunScheduler, RunsService, ReportService],
+  providers: [
+    HermesCli,
+    HermesRootService,
+    TrialExecutor,
+    TrialRunner,
+    RunScheduler,
+    RunsService,
+    ReportService,
+    RunEventsService,
+  ],
 })
 export class RunnerModule {}

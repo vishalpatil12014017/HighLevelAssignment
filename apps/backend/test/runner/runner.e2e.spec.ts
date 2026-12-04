@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
 import { AppConfig } from '../../src/config/app-config.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
+import { RunEventsService, type RunStreamEvent } from '../../src/runner/run-events.service.js';
 import { waitForRun, type RunView } from '../helpers/runs.js';
 import { seedExperiment, type SeedOptions } from '../helpers/seed.js';
 import { createTestDatabase } from '../helpers/test-db.js';
@@ -147,6 +148,32 @@ describe('runner (fake Hermes)', () => {
     await waitForRun(app, await startRun(options));
     const calls = readFileSync(path.join(dir, 'hermes-root', 'fake-calls.log'), 'utf8');
     expect(calls.match(/pm install --extra anthropic/g)).toHaveLength(1);
+  });
+
+  it('publishes live progress and streams it as server-sent events', async () => {
+    const seen: RunStreamEvent[] = [];
+    const subscription = app.get(RunEventsService).all().subscribe((e) => seen.push(e));
+    const run = await waitForRun(
+      app,
+      await startRun({ tasks: [{ slug: 'ok', prompt: 'SCENARIO:ok', scorers: exact391 }], configs: [{ slug: 'haiku' }] }),
+    );
+    subscription.unsubscribe();
+
+    const trialId = run.trials[0]!.id;
+    expect(seen).toEqual([
+      { type: 'run', runId: run.id, status: 'running' },
+      { type: 'trial', runId: run.id, trialId, status: 'running' },
+      { type: 'event', runId: run.id, trialId, seq: 0 },
+      { type: 'event', runId: run.id, trialId, seq: 1 },
+      { type: 'event', runId: run.id, trialId, seq: 2 },
+      { type: 'trial', runId: run.id, trialId, status: 'passed' },
+      { type: 'run', runId: run.id, status: 'completed' },
+    ]);
+
+    // For a finished run the stream sends the final status once and closes.
+    const res = await api().get(`/api/runs/${run.id}/stream`).expect(200);
+    expect(res.headers['content-type']).toContain('text/event-stream');
+    expect(res.text).toContain('"status":"completed"');
   });
 
   it('gives Hermes a filtered environment and only its own key', async () => {

@@ -261,6 +261,29 @@ Each entry records what we chose, why, and what we rejected.
 - The catalog and experiments API were built before the frontend.
 - **Why:** the frontend needs real endpoints and data; building it first would have meant mocks.
 
+## D43. Live updates: server-sent events as a change signal
+- `GET /api/runs/:id/stream` pushes small notices; the UI refetches over REST.
+- **Why:** real-time feel without a second data path; a missed event cannot leave the UI wrong.
+- **Rejected:** polling (the user preferred push), WebSockets (two-way channel not needed).
+
+## D44. TanStack Query for data fetching
+- Caching, loading/error states and targeted refetching after SSE notices or user actions.
+- **Rejected:** hand-written fetch composables (re-implementing the same behaviour).
+
+## D45. shadcn-vue components via its CLI, pinned
+- `shadcn-vue@2.9.0 add …` copied the components into `src/components/ui` (owned code).
+  They use shadcn's `cn` package, reka-ui and `@lucide/vue`.
+- **Why:** consistent, accessible components without a runtime UI library.
+
+## D46. Hand-made SVG charts with a validated palette
+- Two small chart components; colors from a palette checked by script for colorblind safety
+  in light and dark mode; values labelled directly; icon + word for every status.
+- **Rejected:** a chart library (large dependency for two simple visuals).
+
+## D47. One port setting for backend and frontend proxy
+- `PORT` (default 3000) is read by the backend and by the Vite proxy, from the environment or `.env`.
+- **Why:** a port clash on one machine must be fixable in one place.
+
 ## Assumptions
 - A1. The reviewer has an API key for at least one supported provider.
 - A2. Runs happen on one machine; no multi-user auth is needed.

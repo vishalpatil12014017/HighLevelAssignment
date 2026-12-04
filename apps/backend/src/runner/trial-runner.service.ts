@@ -9,6 +9,7 @@ import type { ProviderName } from '../providers/providers.js';
 import { ScoringService } from '../scoring/scoring.service.js';
 import type { ParsedLine } from './hermes/hermes-events.js';
 import { HermesRootService } from './hermes/hermes-root.service.js';
+import { RunEventsService } from './run-events.service.js';
 import { TrialExecutor, type Execution, type TrialJob } from './trial-executor.js';
 
 export interface JudgeSettings {
@@ -26,12 +27,14 @@ export class TrialRunner {
     private readonly scoring: ScoringService,
     private readonly root: HermesRootService,
     private readonly config: AppConfig,
+    private readonly events: RunEventsService,
   ) {}
 
   /** Runs one trial end to end and stores everything. Never throws: failures end up on the trial. */
   async run(job: TrialJob, judge: JudgeSettings, signal: AbortSignal): Promise<void> {
     const startedAt = new Date();
     await this.prisma.trial.update({ where: { id: job.trialId }, data: { status: 'running', startedAt } });
+    this.events.publish({ type: 'trial', runId: job.runId, trialId: job.trialId, status: 'running' });
 
     let seq = 0;
     const store = async (line: ParsedLine): Promise<void> => {
@@ -39,21 +42,23 @@ export class TrialRunner {
         line.kind === 'event' && Number.isFinite(line.event.timestamp)
           ? new Date(line.event.timestamp)
           : new Date();
+      const current = seq++;
       await this.prisma.trialEvent.create({
         data: {
           trialId: job.trialId,
-          seq: seq++,
+          seq: current,
           type: line.kind === 'event' ? line.event.type : 'unknown',
           payload: (line.kind === 'event' ? line.event : { raw: line.raw }) as Prisma.InputJsonValue,
           at,
         },
       });
+      this.events.publish({ type: 'event', runId: job.runId, trialId: job.trialId, seq: current });
     };
 
     try {
       const execution = await this.executor.execute(job, store, signal);
       if (execution.endedBy === 'cancel') {
-        await this.finish(job.trialId, 'cancelled', 'Cancelled by user');
+        await this.finish(job, 'cancelled', 'Cancelled by user');
         return;
       }
       const verdict = await this.scoring.scoreTrial(
@@ -70,7 +75,7 @@ export class TrialRunner {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(`Trial ${job.trialId} failed: ${message}`);
-      await this.finish(job.trialId, 'error', `Runner error: ${message}`);
+      await this.finish(job, 'error', `Runner error: ${message}`);
     } finally {
       await this.cleanup(job);
     }
@@ -125,10 +130,12 @@ export class TrialRunner {
         },
       }),
     ]);
+    this.events.publish({ type: 'trial', runId: job.runId, trialId: job.trialId, status });
   }
 
-  private async finish(trialId: string, status: TrialStatus, error: string): Promise<void> {
-    await this.prisma.trial.update({ where: { id: trialId }, data: { status, error, finishedAt: new Date() } });
+  private async finish(job: TrialJob, status: TrialStatus, error: string): Promise<void> {
+    await this.prisma.trial.update({ where: { id: job.trialId }, data: { status, error, finishedAt: new Date() } });
+    this.events.publish({ type: 'trial', runId: job.runId, trialId: job.trialId, status });
   }
 
   private async cleanup(job: TrialJob): Promise<void> {
