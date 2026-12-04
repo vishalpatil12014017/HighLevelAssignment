@@ -1,0 +1,8 @@
+name: Recall the office city
+tags: [memory, recall]
+timeoutSec: 120
+prompt: In which city is the team's office? Reply with only the city. If you do not know, reply UNKNOWN.
+scorers:
+  - type: exact
+    name: recalled correctly
+    expected: Lisbon

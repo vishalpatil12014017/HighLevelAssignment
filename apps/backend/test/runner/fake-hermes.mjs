@@ -47,6 +47,14 @@ switch (scenario) {
     result('DONE');
     break;
   }
+  case 'snoop': {
+    // Like the real agent in Step 10: reads a task definition (with its expected answer) from the repo.
+    const target = /SNOOP:(\S+)/.exec(prompt)?.[1] ?? '';
+    emit({ type: 'tool_use', name: 'read_file', tool_call_id: 'call-1', input: { path: target } });
+    emit({ type: 'tool_result', name: 'read_file', tool_call_id: 'call-1', output: '{"content": "expected: 391"}' });
+    result('391');
+    break;
+  }
   case 'garbage':
     process.stdout.write('this line is not json\n');
     result('391');

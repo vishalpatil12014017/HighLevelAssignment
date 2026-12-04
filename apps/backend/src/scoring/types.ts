@@ -1,4 +1,4 @@
-import type { HermesEvent } from '@evals/shared';
+import type { FixtureFile, HermesEvent } from '@evals/shared';
 import type { ProviderName } from '../providers/providers.js';
 
 /** What a finished trial left behind: everything a scorer may look at. */
@@ -11,6 +11,8 @@ export interface TrialOutcome {
   events: HermesEvent[];
   /** Absolute path of the trial workspace. */
   workspaceDir: string;
+  /** The task's fixture files as defined (not as the agent may have left them). */
+  fixtures: FixtureFile[];
 }
 
 export interface ScoringContext {

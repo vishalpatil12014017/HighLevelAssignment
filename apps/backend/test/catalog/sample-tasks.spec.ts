@@ -68,6 +68,11 @@ module.exports = { median };
   'memory-chain/recall-deploy-day': { answer: 'Thursday' },
   'memory-chain/recall-code-name': { answer: 'TEAL HERON' },
   'memory-chain/recall-budget-owner': { answer: 'Priya' },
+  'memory-chain/remember-team': { answer: 'OK' },
+  'memory-chain/recall-on-call': { answer: 'Marcus' },
+  'memory-chain/recall-support-alias': { answer: 'help-desk-42' },
+  'memory-chain/recall-office-city': { answer: 'Lisbon' },
+  'memory-chain/recall-release-name': { answer: 'AMBER-FOX' },
 };
 
 const noJudge = {
@@ -103,7 +108,7 @@ describe('the sample catalog', () => {
     expect(Object.fromEntries(catalog.suites.map((s) => [s.slug, s.tasks.length]))).toEqual({
       core: 12,
       'house-style': 6,
-      'memory-chain': 6,
+      'memory-chain': 11,
     });
     expect(catalog.configs.map((c) => c.slug).sort()).toEqual([
       'haiku',
@@ -135,7 +140,7 @@ describe('the sample catalog', () => {
     for (const { key, task } of allTasks()) {
       const verdict = await scoring.scoreTrial(
         task.scorers,
-        { prompt: task.prompt, finalText: '', events: [], workspaceDir: workspace(task) },
+        { prompt: task.prompt, finalText: '', events: [], workspaceDir: workspace(task), fixtures: task.fixtures },
         ctx,
       );
       expect(verdict.passed, `${key} passed without any work`).toBe(false);
@@ -156,6 +161,7 @@ describe('the sample catalog', () => {
           finalText: solution.answer ?? '',
           events: [],
           workspaceDir: workspace(task, solution.files),
+          fixtures: task.fixtures,
         },
         ctx,
       );

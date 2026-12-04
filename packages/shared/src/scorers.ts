@@ -95,6 +95,12 @@ export const LlmJudgeScorerSchema = z.object({
   rubric: z.string().min(1),
   passThreshold: z.number().min(0).max(1).default(0.7),
   includeToolCalls: z.boolean().default(false),
+  /**
+   * Task fixture files the judge receives as trusted reference material (e.g. the article a
+   * summary must be faithful to). Taken from the task definition, never from the agent's
+   * workspace, so the agent cannot change what the judge checks against.
+   */
+  referenceFiles: z.array(WorkspacePath).default([]),
 });
 
 export const ScorerDefinitionSchema = z.discriminatedUnion('type', [

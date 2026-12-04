@@ -97,7 +97,20 @@ describe('buildReport', () => {
     expect(comparison!.notes.join(' ')).toContain('cannot be estimated');
   });
 
-  it('counts error and timeout as failures, and excludes cancelled and scorer-error trials', () => {
+  it('does not call a difference significant when too few tasks differ (the Step 10 memory case)', () => {
+    // 6 tasks, 2 tied (both pass) and 4 where B wins: the CI is above 0, but p can be no lower than 2/2^4.
+    const data: ReportTrial[] = [];
+    for (let i = 0; i < 6; i++) {
+      data.push(...trials(`t${i}`, 'a', i < 2 ? 'passed' : 'failed'), ...trials(`t${i}`, 'b', 'passed'));
+    }
+    const [comparison] = buildReport('run', 'completed', snapshot(6), data).comparisons;
+    expect(comparison!.passRateDiffCi!.low).toBeGreaterThan(0);
+    expect(comparison!.pValue).toBeCloseTo(2 / 16, 12);
+    expect(comparison!.verdict).toBe('no_significant_difference');
+    expect(comparison!.notes.join(' ')).toContain('Only 4 of 6 tasks differ');
+  });
+
+  it('counts error and timeout as failures, and excludes cancelled, scorer-error and invalid trials', () => {
     const data = [
       ...trials('t0', 'a', 'passed'),
       ...trials('t0', 'b', 'error'),
@@ -105,13 +118,14 @@ describe('buildReport', () => {
       ...trials('t1', 'b', 'timeout'),
       ...trials('t2', 'a', 'cancelled'),
       ...trials('t2', 'b', 'passed', { scorerError: true }),
+      ...trials('t3', 'a', 'invalid'),
     ];
-    const report = buildReport('run', 'cancelled', snapshot(3), data);
+    const report = buildReport('run', 'cancelled', snapshot(4), data);
     const [a, b] = report.configs;
 
     expect(b!.passRate).toBe(0);
-    expect(b!.trials).toMatchObject({ total: 9, counted: 6, excluded: { scorerError: 3, cancelled: 0 } });
-    expect(a!.trials).toMatchObject({ counted: 6, excluded: { cancelled: 3 } });
+    expect(b!.trials).toMatchObject({ total: 9, counted: 6, excluded: { scorerError: 3, cancelled: 0, invalid: 0 } });
+    expect(a!.trials).toMatchObject({ counted: 6, excluded: { cancelled: 3, invalid: 3 } });
     expect(report.comparisons[0]!.pairedTasks).toBe(2); // t2 has no counted trials for either config
     expect(report.comparisons[0]!.notes.join(' ')).toContain('cannot reach p < 0.05');
     expect(report.partial).toBe(true);

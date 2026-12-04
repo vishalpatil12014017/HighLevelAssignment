@@ -1,7 +1,17 @@
 import { z } from 'zod';
 import { ScorerListSchema, WorkspacePath } from './scorers.js';
 
-export const TRIAL_STATUSES = ['queued', 'running', 'passed', 'failed', 'error', 'timeout', 'cancelled'] as const;
+/** `invalid`: the agent accessed the evaluation's own files (e.g. a task's expected answer) — excluded from results. */
+export const TRIAL_STATUSES = [
+  'queued',
+  'running',
+  'passed',
+  'failed',
+  'error',
+  'timeout',
+  'invalid',
+  'cancelled',
+] as const;
 export const RUN_STATUSES = ['queued', 'running', 'completed', 'failed', 'cancelled'] as const;
 export const PROFILE_SCOPES = ['trial', 'sequence'] as const;
 export type TrialStatus = (typeof TRIAL_STATUSES)[number];

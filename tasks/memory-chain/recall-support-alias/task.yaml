@@ -1,0 +1,8 @@
+name: Recall the support alias
+tags: [memory, recall]
+timeoutSec: 120
+prompt: What is our support email alias? Reply with only the alias. If you do not know, reply UNKNOWN.
+scorers:
+  - type: exact
+    name: recalled correctly
+    expected: help-desk-42

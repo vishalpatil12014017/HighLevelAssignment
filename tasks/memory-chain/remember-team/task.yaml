@@ -1,0 +1,12 @@
+name: Remember team facts
+tags: [memory, setup]
+timeoutSec: 120
+prompt: >-
+  Please remember these facts for future sessions: our on-call lead this quarter is Marcus; the
+  support email alias is help-desk-42; the team's office is in Lisbon; and the next release is
+  named "AMBER-FOX". Reply with OK once you have stored them.
+scorers:
+  - type: regex
+    name: acknowledged
+    pattern: '\bOK\b'
+    flags: i

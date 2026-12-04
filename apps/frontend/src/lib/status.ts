@@ -6,6 +6,7 @@ import {
   Clock,
   LoaderCircle,
   Minus,
+  ShieldX,
   TrendingDown,
   TrendingUp,
   TriangleAlert,
@@ -31,6 +32,8 @@ export const STATUS: Record<string, StatusLook> = {
   failed: { label: 'Failed', icon: CircleX, color: 'var(--status-critical)' },
   error: { label: 'Error', icon: TriangleAlert, color: 'var(--status-serious)' },
   timeout: { label: 'Timeout', icon: Clock, color: 'var(--status-warning)' },
+  // The agent reached the evaluation's own files (e.g. a task's expected answer): excluded from results.
+  invalid: { label: 'Invalid', icon: ShieldX, color: 'var(--status-serious)' },
   cancelled: { label: 'Cancelled', icon: Ban, color: muted },
   completed: { label: 'Completed', icon: CircleCheck, color: 'var(--status-good)' },
 };

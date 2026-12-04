@@ -5,10 +5,11 @@ scorers:
   - type: llm_judge
     name: faithful one-sentence summary
     passThreshold: 0.7
+    # The judge gets the article itself, so it can tell true details from invented ones.
+    referenceFiles: [article.txt]
     rubric: >-
-      The article (a local news story) says the Harbourview Public Library reopened after an
-      eight-month renovation funded by a city grant, adding a children's wing, a rooftop solar
-      array and longer opening hours. Full marks if the answer is one sentence of at most 30
-      words, says the library reopened after renovation, and mentions at least one of the
-      improvements. Deduct heavily for facts that are not in the article, and for more than one
-      sentence or more than 30 words.
+      The article is given in the <reference> section. Full marks if the answer is one sentence
+      of at most 30 words, says the library reopened after a renovation, and mentions at least
+      one of the improvements. Any detail that appears in the article is allowed. Deduct heavily
+      only for facts that are not in the article, and for more than one sentence or more than
+      30 words.

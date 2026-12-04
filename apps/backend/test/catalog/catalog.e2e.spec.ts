@@ -140,6 +140,18 @@ describe('catalog sync and API', () => {
     expect(names).toContain('Made in the app');
   });
 
+  it('reports a judge reference file that is not among the task fixtures', async () => {
+    writeCatalog(catalogDir, {
+      'tasks/demo/two/task.yaml':
+        'name: Two\nprompt: Say 2\nscorers:\n  - type: llm_judge\n    rubric: r\n    referenceFiles: [nope.txt]\n',
+    });
+    const result = await sync();
+    expect(result.errors).toContainEqual({
+      file: path.join('tasks', 'demo', 'two', 'task.yaml'),
+      message: 'referenceFiles not found in fixtures/: nope.txt',
+    });
+  });
+
   it('lists runs (empty at first) and 404s unknown suites', async () => {
     await sync();
     expect((await api().get('/api/runs').expect(200)).body).toEqual([]);

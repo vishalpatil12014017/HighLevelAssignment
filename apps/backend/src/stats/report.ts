@@ -20,7 +20,10 @@ import {
 export const CONFIDENCE = 0.95;
 export const BOOTSTRAP_RESAMPLES = 10_000;
 export const SEED = 42;
-/** With fewer paired tasks than this, the exact test can never reach p < 0.05 (2/2^5 = 0.0625). */
+/**
+ * With fewer *differing* tasks than this, the exact test can never reach p < 0.05
+ * (tied tasks carry no information; 5 differing tasks give at best 2/2^5 = 0.0625).
+ */
 const MIN_TASKS_FOR_SIGNIFICANCE = 6;
 
 export const METHOD: ReportMethod = {
@@ -30,8 +33,9 @@ export const METHOD: ReportMethod = {
   seed: SEED,
   test: 'paired sign-flip permutation test on per-task pass-rate differences',
   verdictRule:
-    'better if the 95% CI of the pass-rate difference is entirely above 0, worse if entirely below 0, otherwise no significant difference',
-  failures: 'error and timeout trials count as failures; cancelled, unfinished and scorer-error trials are excluded',
+    'better if the 95% CI of the pass-rate difference is entirely above 0 and the permutation test gives p < 0.05; worse if the CI is entirely below 0 and p < 0.05; otherwise no significant difference',
+  failures:
+    'error and timeout trials count as failures; cancelled, unfinished, scorer-error and invalid (integrity) trials are excluded',
 };
 
 export interface ReportTrial {
@@ -128,6 +132,7 @@ function summarizeConfig(config: RunSnapshot['configs'][number], trials: ReportT
       excluded: {
         cancelled: statusCounts.cancelled,
         scorerError: trials.filter((t) => COUNTED.has(t.status) && t.scorerError).length,
+        invalid: statusCounts.invalid,
         unfinished: statusCounts.queued + statusCounts.running,
       },
     },
@@ -151,9 +156,11 @@ function compare(baseline: string, candidate: string, diffs: number[], scoreDiff
   const ci = bootstrapMeanCi(diffs, options);
   const mde = minimumDetectableDiff(diffs);
 
-  if (diffs.length > 0 && diffs.length < MIN_TASKS_FOR_SIGNIFICANCE) {
+  const pValue = pairedPermutationTest(diffs, { seed: SEED });
+  const differing = diffs.filter((d) => d !== 0).length;
+  if (diffs.length > 0 && differing < MIN_TASKS_FOR_SIGNIFICANCE) {
     notes.push(
-      `Only ${diffs.length} paired tasks: the test cannot reach p < 0.05 with fewer than ${MIN_TASKS_FOR_SIGNIFICANCE}.`,
+      `Only ${differing} of ${diffs.length} tasks differ between the configs: the test cannot reach p < 0.05 with fewer than ${MIN_TASKS_FOR_SIGNIFICANCE} differing tasks.`,
     );
   }
   if (diffs.length >= 2 && mde === null) {
@@ -166,8 +173,10 @@ function compare(baseline: string, candidate: string, diffs: number[], scoreDiff
   }
 
   let verdict: Comparison['verdict'] = 'insufficient_data';
-  if (diffs.length >= 2 && ci) {
-    verdict = ci.low > 0 ? 'better' : ci.high < 0 ? 'worse' : 'no_significant_difference';
+  if (diffs.length >= 2 && ci && pValue !== null) {
+    // Both must agree: with few tasks the bootstrap CI alone is too optimistic.
+    const significant = pValue < 0.05;
+    verdict = significant && ci.low > 0 ? 'better' : significant && ci.high < 0 ? 'worse' : 'no_significant_difference';
   }
 
   return {
@@ -176,7 +185,7 @@ function compare(baseline: string, candidate: string, diffs: number[], scoreDiff
     pairedTasks: diffs.length,
     passRateDiff: mean(diffs),
     passRateDiffCi: ci,
-    pValue: pairedPermutationTest(diffs, { seed: SEED }),
+    pValue,
     scoreDiff: mean(scoreDiffs),
     scoreDiffCi: bootstrapMeanCi(scoreDiffs, options),
     tasksBetter: diffs.filter((d) => d > 0).length,

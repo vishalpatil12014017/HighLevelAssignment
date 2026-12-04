@@ -2,6 +2,7 @@ import { rm } from 'node:fs/promises';
 import { Injectable, Logger } from '@nestjs/common';
 import type { ScoreResult, TrialStatus, TrialVerdict } from '@evals/shared';
 import { AppConfig } from '../config/app-config.js';
+import { REPO_ROOT } from '../config/paths.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { costUsd, priceOf } from '../providers/pricing.js';
@@ -9,6 +10,7 @@ import type { ProviderName } from '../providers/providers.js';
 import { ScoringService } from '../scoring/scoring.service.js';
 import type { ParsedLine } from './hermes/hermes-events.js';
 import { HermesRootService } from './hermes/hermes-root.service.js';
+import { findIntegrityViolation } from './integrity.js';
 import { RunEventsService } from './run-events.service.js';
 import { TrialExecutor, type Execution, type TrialJob } from './trial-executor.js';
 
@@ -66,10 +68,17 @@ export class TrialRunner {
           finalText: execution.result?.text ?? '',
           events: execution.events,
           workspaceDir: execution.workspaceDir,
+          fixtures: job.task.fixtures,
         },
         { judge },
       );
-      await this.save(job, judge, execution, verdict, startedAt);
+      // The repository holds every task's expected answer; other profiles hold other trials' work.
+      const violation = findIntegrityViolation(
+        execution.events,
+        [...new Set([REPO_ROOT, this.config.catalog.dir, this.config.runner.hermesRoot])],
+        [this.root.profileDir(job.profileName)],
+      );
+      await this.save(job, judge, execution, verdict, startedAt, violation);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(`Trial ${job.trialId} failed: ${message}`);
@@ -85,6 +94,7 @@ export class TrialRunner {
     execution: Execution,
     verdict: TrialVerdict,
     startedAt: Date,
+    violation: string | null,
   ): Promise<void> {
     const r = execution.result;
     const tokens = {
@@ -93,7 +103,7 @@ export class TrialRunner {
       cacheRead: r?.tokens.cache_read ?? 0,
       cacheWrite: r?.tokens.cache_write ?? 0,
     };
-    const status = trialStatus(execution, verdict);
+    const status = trialStatus(execution, verdict, violation);
     await this.prisma.$transaction([
       this.prisma.score.createMany({
         data: verdict.results.map((s) => ({
@@ -114,7 +124,11 @@ export class TrialRunner {
           finalText: r?.text ?? null,
           exitCode: r?.exit_code ?? execution.exitCode,
           sessionId: r?.session_id || null,
-          error: status === 'passed' || status === 'failed' ? null : trialError(execution),
+          error: violation
+            ? `Integrity: the agent accessed the evaluation's own files, so this trial is excluded from results (${violation})`
+            : status === 'passed' || status === 'failed'
+              ? null
+              : trialError(execution),
           inputTokens: tokens.input,
           outputTokens: tokens.output,
           cacheReadTokens: tokens.cacheRead,
@@ -143,8 +157,12 @@ export class TrialRunner {
   }
 }
 
-/** Killed for time -> timeout; no result or non-zero exit -> error; otherwise the scorers decide. */
-export function trialStatus(execution: Execution, verdict: TrialVerdict): TrialStatus {
+/**
+ * Reached the evaluation's own files -> invalid (excluded from results); killed for time ->
+ * timeout; no result or non-zero exit -> error; otherwise the scorers decide.
+ */
+export function trialStatus(execution: Execution, verdict: TrialVerdict, violation: string | null = null): TrialStatus {
+  if (violation) return 'invalid';
   if (execution.endedBy === 'timeout') return 'timeout';
   const r = execution.result;
   if (!r || r.exit_code !== 0) return /budget/i.test(r?.error ?? '') ? 'timeout' : 'error';

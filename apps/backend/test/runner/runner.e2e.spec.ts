@@ -17,6 +17,7 @@ import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
 import { AppConfig } from '../../src/config/app-config.js';
+import { REPO_ROOT } from '../../src/config/paths.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
 import { RunEventsService, type RunStreamEvent } from '../../src/runner/run-events.service.js';
 import { RunScheduler } from '../../src/runner/run-scheduler.service.js';
@@ -263,6 +264,29 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
     const run = await waitForRun(app, runId);
     expect(run.status).toBe('cancelled');
     expect(run.counts.cancelled).toBe(3);
+  });
+
+  it('marks a trial invalid when the agent reads the evaluation files, and leaves it out of the results', async () => {
+    const answerKey = path.join(REPO_ROOT, 'tasks', 'core', 'arithmetic', 'task.yaml');
+    const run = await waitForRun(
+      app,
+      await startRun({
+        tasks: [
+          { slug: 'snoop', prompt: `SCENARIO:snoop SNOOP:${answerKey}`, scorers: exact391 },
+          { slug: 'honest', prompt: 'SCENARIO:ok', scorers: exact391 },
+        ],
+        configs: [{ slug: 'haiku' }],
+      }),
+    );
+    const snoop = trialOf(run, 'snoop');
+    expect(snoop.status).toBe('invalid'); // the answer was right, but it was read from the answer key
+    expect(snoop.error).toContain('Integrity');
+    expect(snoop.error).toContain('tasks/core/arithmetic/task.yaml');
+    expect(trialOf(run, 'honest').status).toBe('passed');
+
+    const report = (await api().get(`/api/runs/${run.id}/report`).expect(200)).body;
+    expect(report.configs[0].trials).toMatchObject({ counted: 1, excluded: { invalid: 1 } });
+    expect(report.configs[0].passRate).toBe(1);
   });
 
   it('refuses to start when a provider key or skill is missing', async () => {

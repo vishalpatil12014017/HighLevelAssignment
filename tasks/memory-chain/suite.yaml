@@ -1,11 +1,18 @@
 name: Memory chain
 description: >-
-  Six tasks run in order, each in a new session. The first two give facts to remember; the
-  last four ask for them. Run with profile scope "sequence" so memory can carry over.
+  Eleven tasks run in order, each in a new session. The first three give facts to remember; the
+  last eight ask for them. Run with profile scope "sequence" so memory can carry over. Eight recall
+  tasks are needed so that a real difference can reach significance (with only four, the exact
+  test cannot go below p = 0.125).
 tasks:
   - remember-server
   - remember-project
+  - remember-team
   - recall-server
   - recall-deploy-day
   - recall-code-name
   - recall-budget-owner
+  - recall-on-call
+  - recall-support-alias
+  - recall-office-city
+  - recall-release-name

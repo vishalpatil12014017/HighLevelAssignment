@@ -178,9 +178,10 @@ async function confirmCancel(): Promise<void> {
       <Card>
         <CardHeader>
           <CardTitle>Per configuration</CardTitle>
-          <CardDescription
-            >Error and timeout count as failures; cancelled trials and broken scorers are excluded.</CardDescription
-          >
+          <CardDescription>
+            Error and timeout count as failures. Excluded: cancelled trials, broken scorers, and invalid trials (the
+            agent reached the evaluation's own files).
+          </CardDescription>
         </CardHeader>
         <CardContent class="space-y-4">
           <PassRateBars
@@ -200,7 +201,7 @@ async function confirmCancel(): Promise<void> {
                 <TableHead class="text-right">Pass rate</TableHead>
                 <TableHead class="text-right">95% interval</TableHead>
                 <TableHead class="text-right">Mean score</TableHead>
-                <TableHead class="text-right">Errors / timeouts</TableHead>
+                <TableHead class="text-right">Errors / timeouts / invalid</TableHead>
                 <TableHead class="text-right">Median time</TableHead>
                 <TableHead class="text-right">Cost (agent + judge)</TableHead>
                 <TableHead class="text-right">Per trial</TableHead>
@@ -224,7 +225,7 @@ async function confirmCancel(): Promise<void> {
                   c.meanScore === null ? '—' : c.meanScore.toFixed(2)
                 }}</TableCell>
                 <TableCell class="text-right tabular-nums"
-                  >{{ c.statusCounts.error }} / {{ c.statusCounts.timeout }}</TableCell
+                  >{{ c.statusCounts.error }} / {{ c.statusCounts.timeout }} / {{ c.statusCounts.invalid }}</TableCell
                 >
                 <TableCell class="text-right tabular-nums">{{ duration(c.medianDurationMs) }}</TableCell>
                 <TableCell class="text-right tabular-nums"

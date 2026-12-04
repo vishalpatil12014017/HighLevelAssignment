@@ -28,7 +28,7 @@ export interface ConfigSummary {
     total: number;
     /** Trials that count toward pass rate (passed, failed, error, timeout). */
     counted: number;
-    excluded: { cancelled: number; scorerError: number; unfinished: number };
+    excluded: { cancelled: number; scorerError: number; invalid: number; unfinished: number };
   };
   statusCounts: Record<TrialStatus, number>;
   passRate: number | null;

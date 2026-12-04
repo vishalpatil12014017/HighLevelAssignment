@@ -77,7 +77,9 @@ export class AppConfig {
     this.judge = { provider: e.JUDGE_PROVIDER, model: e.JUDGE_MODEL };
     this.runner = {
       hermesBin: e.HERMES_BIN ?? path.join(homedir(), '.local', 'bin', 'hermes'),
-      hermesRoot: path.resolve(e.HERMES_ROOT ?? path.join(REPO_ROOT, '.data', 'hermes-root')),
+      // Outside the repository on purpose: agents can see their own HERMES_HOME, and a path inside
+      // the repo led one straight to the task files with the expected answers (Step 10 finding).
+      hermesRoot: path.resolve(e.HERMES_ROOT ?? path.join(homedir(), '.agent-evals', 'hermes-root')),
       trialFilesDir: path.resolve(e.TRIAL_FILES_DIR ?? path.join(tmpdir(), 'agent-evals')),
       skillsDir: path.resolve(e.SKILLS_DIR ?? path.join(REPO_ROOT, 'skills')),
       concurrency: e.RUNNER_CONCURRENCY,

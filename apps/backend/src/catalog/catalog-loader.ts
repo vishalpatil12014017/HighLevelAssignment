@@ -105,6 +105,16 @@ export async function loadCatalog(root: string): Promise<Catalog> {
       const data = await readYaml(path.join(taskDir, 'task.yaml'), TaskFileSchema);
       if (!data) continue;
       const fixtures = await readFixtures(path.join(taskDir, 'fixtures'), errors, rel);
+      const missing = data.scorers
+        .flatMap((s) => (s.type === 'llm_judge' ? s.referenceFiles : []))
+        .filter((file) => !fixtures.some((f) => f.path === file));
+      if (missing.length > 0) {
+        errors.push({
+          file: rel(path.join(taskDir, 'task.yaml')),
+          message: `referenceFiles not found in fixtures/: ${missing.join(', ')}`,
+        });
+        continue;
+      }
       tasks.push({ ...data, slug: taskSlug, position, fixtures, sourceHash: hash({ data, fixtures, position }) });
     }
     suites.push({
