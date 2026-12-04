@@ -86,9 +86,9 @@ async function submit(): Promise<void> {
 
         <ModelPicker
           id="agent"
-          require-tools
           v-model:provider="provider"
           v-model:model="model"
+          require-tools
           :providers="providers.data.value?.providers ?? []"
         />
         <p class="text-xs text-muted-foreground">

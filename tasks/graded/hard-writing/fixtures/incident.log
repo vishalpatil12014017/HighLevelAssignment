@@ -1,0 +1,22 @@
+2026-05-12T13:58:10Z INFO  deploy: starting rollout of checkout-service 2.4.1 (previous: 2.4.0)
+2026-05-12T14:01:20Z DEBUG search: cache warm-up 61%
+2026-05-12T14:02:44Z INFO  deploy: rollout of checkout-service 2.4.1 complete (12/12 pods)
+2026-05-12T14:03:05Z WARN  checkout: db pool usage 85% (34/40 connections)
+2026-05-12T14:03:51Z ERROR checkout: timeout acquiring db connection after 5000ms (request_id=a81f)
+2026-05-12T14:04:12Z ERROR checkout: timeout acquiring db connection after 5000ms (request_id=a8c2)
+2026-05-12T14:05:00Z INFO  metrics: checkout error rate 4.1% (5-min window)
+2026-05-12T14:07:33Z INFO  search: index refresh completed in 812ms
+2026-05-12T14:10:00Z INFO  metrics: checkout error rate 18.7% (5-min window)
+2026-05-12T14:12:31Z WARN  alert: CheckoutErrorRateHigh fired (threshold 5%)
+2026-05-12T14:15:00Z INFO  metrics: checkout error rate 37.2% (5-min window)
+2026-05-12T14:16:08Z INFO  oncall: paged Priya (payments on-call)
+2026-05-12T14:18:02Z WARN  email: retrying send to smtp-2 (timeout)
+2026-05-12T14:20:00Z INFO  metrics: checkout error rate 36.9% (5-min window)
+2026-05-12T14:21:47Z INFO  oncall: Priya: gift-card lookup added in 2.4.1 never returns its db connection to the pool
+2026-05-12T14:24:02Z INFO  deploy: starting rollback of checkout-service to 2.4.0
+2026-05-12T14:25:00Z INFO  metrics: checkout error rate 35.4% (5-min window)
+2026-05-12T14:31:15Z INFO  deploy: rollback complete (12/12 pods on 2.4.0)
+2026-05-12T14:31:40Z INFO  checkout: db pool usage 22% (9/40 connections)
+2026-05-12T14:35:00Z INFO  metrics: checkout error rate 0.3% (5-min window)
+2026-05-12T14:35:12Z INFO  alert: CheckoutErrorRateHigh resolved
+2026-05-12T14:36:00Z INFO  metrics: incident window 14:03-14:35: 1,284 of 6,950 checkout attempts failed

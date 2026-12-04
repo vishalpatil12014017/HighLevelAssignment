@@ -22,6 +22,8 @@ coverage/
 .data/
 tmp/
 *.log
+# ...but task fixtures are evaluation inputs (e.g. a server log to summarise) and must be committed
+!tasks/**/fixtures/**
 
 # OS / editor
 .DS_Store
