@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { RetryRunSchema, RunSnapshotSchema, TRIAL_STATUSES, type RunSnapshot, type TrialStatus } from '@evals/shared';
@@ -10,7 +11,9 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { ModelListService } from '../providers/model-list.service.js';
 import { isProviderName, PROVIDER_NAMES } from '../providers/providers.js';
 import { FINISHED_RUN_STATUSES } from './run-events.service.js';
+import { HermesRootService } from './hermes/hermes-root.service.js';
 import { RunScheduler } from './run-scheduler.service.js';
+import { TrialExecutor } from './trial-executor.js';
 
 @Injectable()
 export class RunsService {
@@ -19,6 +22,8 @@ export class RunsService {
     private readonly scheduler: RunScheduler,
     private readonly config: AppConfig,
     private readonly models: ModelListService,
+    private readonly executor: TrialExecutor,
+    private readonly root: HermesRootService,
   ) {}
 
   async startRun(experimentId: string) {
@@ -219,13 +224,20 @@ export class RunsService {
       throw new ConflictException(`Run is still in progress (status: ${run.status})`);
     }
     const snapshot = RunSnapshotSchema.parse(run.snapshot);
+    if (snapshot.experiment.profileScope === 'sequence') {
+      // A trial's result depends on the memory built up by the earlier tasks in its lane. Re-running
+      // part of a lane would either start without that memory or re-roll results that already count.
+      throw new BadRequestException(
+        'Runs with profileScope "sequence" cannot be retried in part: each task depends on the memory of the tasks before it. Start a new run instead.',
+      );
+    }
     // A key or skill may have been removed since the run first started.
     const problems = preflight(snapshot, this.config);
     if (problems.length > 0) throw new BadRequestException({ message: 'The retry cannot start', problems });
 
     const chosen = await this.prisma.trial.findMany({
       where: { runId: id, status: { in: statuses }, ...(trialIds ? { id: { in: trialIds } } : {}) },
-      select: { id: true, agentConfigId: true, repetition: true },
+      select: { id: true },
     });
     if (trialIds) {
       const found = new Set(chosen.map((t) => t.id));
@@ -239,17 +251,7 @@ export class RunsService {
     }
     if (chosen.length === 0) throw new BadRequestException(`No ${statuses.join(' / ')} trials to retry`);
 
-    let ids = chosen.map((t) => t.id);
-    if (snapshot.experiment.profileScope === 'sequence') {
-      // Memory builds up task by task inside a lane (config x repetition). One task re-run with a
-      // fresh profile would not be comparable, so every trial of an affected lane runs again.
-      const lanes = [...new Map(chosen.map((t) => [`${t.agentConfigId}:${t.repetition}`, t])).values()];
-      const laneTrials = await this.prisma.trial.findMany({
-        where: { runId: id, OR: lanes.map((t) => ({ agentConfigId: t.agentConfigId, repetition: t.repetition })) },
-        select: { id: true },
-      });
-      ids = laneTrials.map((t) => t.id);
-    }
+    const ids = chosen.map((t) => t.id);
 
     const claimed = await this.prisma.$transaction(async (tx) => {
       // Conditional update: of two retry requests racing for the same run, only one gets it.
@@ -264,6 +266,7 @@ export class RunsService {
       return true;
     });
     if (!claimed) throw new ConflictException('This run is already being retried');
+    await this.setAsidePreviousFiles(id, ids);
 
     try {
       this.scheduler.start(id);
@@ -284,6 +287,26 @@ export class RunsService {
       throw new ConflictException('Another run started first. Retry again when it has finished.');
     }
     return { id, status: 'queued', retried: ids.length, trialIds: ids };
+  }
+
+  /**
+   * With KEEP_TRIAL_FILES the first attempt's workspace and profile are still on disk, and the
+   * executor would reuse them: the agent would see its own earlier output. Keep them under another
+   * name for debugging (or delete them), so every retried trial starts from a clean workspace.
+   */
+  private async setAsidePreviousFiles(runId: string, trialIds: string[]): Promise<void> {
+    const suffix = `.before-retry-${Date.now()}`;
+    for (const trialId of trialIds) {
+      for (const dir of [this.executor.trialDir({ runId, trialId }), this.root.profileDir(`t-${trialId}`)]) {
+        if (!this.config.runner.keepTrialFiles) {
+          await rm(dir, { recursive: true, force: true });
+          continue;
+        }
+        await rename(dir, dir + suffix).catch(async (err: NodeJS.ErrnoException) => {
+          if (err.code !== 'ENOENT') await rm(dir, { recursive: true, force: true });
+        });
+      }
+    }
   }
 
   async cancel(id: string) {

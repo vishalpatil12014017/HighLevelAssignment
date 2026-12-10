@@ -383,7 +383,7 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
       expect(report.configs[0].passRate).toBe(2 / 4);
     });
 
-    it('re-runs a whole lane in sequence scope, because memory builds up task by task', async () => {
+    it('refuses to retry part of a sequence-scope run, and changes nothing', async () => {
       const run = await waitForRun(
         app,
         await startRun({
@@ -395,11 +395,38 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
           configs: [{ slug: 'haiku' }],
         }),
       );
-      expect(run.counts).toMatchObject({ passed: 1, error: 1 });
+      const before = await prisma.trial.findMany({ where: { runId: run.id }, orderBy: { id: 'asc' } });
       outageOver();
-      const res = await retry(run.id).expect(202);
-      expect(res.body.retried).toBe(2); // only 'second' failed, but its lane includes 'first'
-      expect((await waitForRun(app, run.id)).counts).toMatchObject({ passed: 2, error: 0 });
+      const res = await retry(run.id).expect(400);
+      expect(res.body.message).toContain('depends on the memory of the tasks before it');
+      expect(await prisma.trial.findMany({ where: { runId: run.id }, orderBy: { id: 'asc' } })).toEqual(before);
+      expect((await api().get(`/api/runs/${run.id}`).expect(200)).body.status).toBe('completed');
+    });
+
+    it("with KEEP_TRIAL_FILES, sets the first attempt's files aside so the retry starts clean", async () => {
+      app.get(AppConfig).runner.keepTrialFiles = true;
+      const run = await waitForRun(
+        app,
+        await startRun({
+          tasks: [{ slug: 'outage', prompt: 'SCENARIO:fixable', scorers: exact391 }],
+          configs: [{ slug: 'haiku' }],
+        }),
+      );
+      const trialId = run.trials[0]!.id;
+      const workspace = path.join(dir, 'trials', run.id, trialId, 'workspace');
+      writeFileSync(path.join(workspace, 'left-by-attempt-1.txt'), 'stale');
+
+      outageOver();
+      await retry(run.id).expect(202);
+      expect((await waitForRun(app, run.id)).counts).toMatchObject({ passed: 1 });
+      expect(existsSync(path.join(workspace, 'left-by-attempt-1.txt'))).toBe(false);
+      const kept = readdirSync(path.join(dir, 'trials', run.id)).filter((n) =>
+        n.startsWith(`${trialId}.before-retry-`),
+      );
+      expect(kept).toHaveLength(1);
+      expect(existsSync(path.join(dir, 'trials', run.id, kept[0]!, 'workspace', 'left-by-attempt-1.txt'))).toBe(true);
+      const profiles = readdirSync(path.join(dir, 'hermes-root', 'profiles'));
+      expect(profiles.filter((n) => n.startsWith(`t-${trialId}.before-retry-`))).toHaveLength(1);
     });
 
     it('rejects bad requests and runs that are not finished', async () => {

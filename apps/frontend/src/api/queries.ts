@@ -136,7 +136,8 @@ export function useRetryRun() {
         method: 'POST',
         body: JSON.stringify(body),
       }),
-    onSuccess: (_data, { runId }) => {
+    // Also on error: a retry that lost a race may have changed the run (its trials end up cancelled).
+    onSettled: (_data, _error, { runId }) => {
       void client.invalidateQueries({ queryKey: keys.run(runId) });
       void client.invalidateQueries({ queryKey: keys.report(runId) });
       void client.invalidateQueries({ queryKey: keys.runs });
