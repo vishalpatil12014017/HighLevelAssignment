@@ -36,9 +36,21 @@ the run inspector shows to explain a pass or fail.
   (`details.servedBy`).
 - `votes` (1, 3 or 5; default 1): that many judge calls run in parallel and the **median vote**
   is the score and the reason (`details.votes`, `details.spread`). Odd only, so the median is a
-  real vote. Every vote is charged, each at the model that served it. OpenAI-compatible judges
-  sample at temperature 1 when voting (0 otherwise); Anthropic is never sent a temperature.
-  At least a majority of votes must succeed, else the scorer errors.
+  real vote; if a vote fails and leaves an even count, the lower middle vote is used, and the
+  reason says how many failed. A majority must succeed, otherwise the score is a scorer error
+  (the trial is left out of the statistics) that still records what the votes that ran cost.
+- **Cost:** every judge call that got an answer is charged, each at the model that served it,
+  including an answer that was cut off, refused or unparseable (it was billed). A call that got
+  no answer (timeout, network error, 429/5xx) has no usage and is not charged, so judge cost is a
+  lower bound when calls fail.
+- **Sampling:** OpenAI-compatible judges use temperature 0, or 1 when voting so the votes can
+  differ. The direct Anthropic client never sends a temperature (the API rejects it). Through
+  OpenRouter or a custom endpoint, an Anthropic model gets the OpenAI-compatible request, with
+  its temperature; that route has not been checked live.
+- **Limits:** all judge calls of the backend share `JUDGE_CONCURRENCY` slots (default 8), since
+  votes multiply calls (trials in parallel × votes). Rate limits (429) and server errors (5xx)
+  are retried up to `JUDGE_MAX_RETRIES` times (default 2) with exponential backoff and jitter,
+  honouring `Retry-After` (at most 30 s per wait); the slot is freed while waiting.
 
 ## Problems hit and fixes
 1. `zod` was not recorded as a dependency of `packages/shared` (already installed at the

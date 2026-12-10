@@ -58,6 +58,7 @@ the graded suite as on the core suite.
 About **$0.003-0.004 per graded answer** with Sonnet 5.5 as the judge (the rubric, the answer,
 and for some tasks the source text). In the graded experiment, 18 graded answers cost $0.071.
 Only tasks with an LLM-judge scorer use it: 3 of 15 in the graded suite, 2 of 12 in the core suite.
+A judge scorer with `votes: 3` or `5` makes that many calls per answer, so it costs 3× or 5×.
 
 ## Estimating an experiment
 
@@ -65,7 +66,7 @@ Only tasks with an LLM-judge scorer use it: 3 of 15 in the graded suite, 2 of 12
 trials        = tasks × repetitions × configurations
 cost          ≈ Σ (each configuration's trials × its cost per trial)
               + judged answers × judge cost per answer
-judged answers = judged tasks × repetitions × configurations
+judged answers = judged tasks × repetitions × configurations   (× votes, for a judge with votes > 1)
 ```
 
 **Checked against a real run.** The graded experiment, GPT-4.1 Nano vs Sonnet 5.5 (15 tasks,

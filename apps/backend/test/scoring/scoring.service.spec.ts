@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { JudgeCallError } from '../../src/scoring/judge/judge-client.js';
 import type { JudgeClientFactory } from '../../src/scoring/judge/judge-client.factory.js';
 import { LlmJudgeScorer } from '../../src/scoring/scorers/llm-judge.scorer.js';
 import { combineResults, ScoringService } from '../../src/scoring/scoring.service.js';
@@ -13,6 +14,28 @@ const failingFactory = {
 const service = new ScoringService(new LlmJudgeScorer(failingFactory));
 
 describe('ScoringService', () => {
+  it('keeps the usage of a judge that answered unusably, so its cost is charged', async () => {
+    const billed = new JudgeCallError('Judge refused to grade this answer', {
+      usage: { inputTokens: 50, outputTokens: 5 },
+      servedBy: 'fallback-model',
+    });
+    const refusing = new ScoringService(
+      new LlmJudgeScorer({
+        create: () => ({
+          grade: async () => {
+            throw billed;
+          },
+        }),
+      } as unknown as JudgeClientFactory),
+    );
+    const verdict = await refusing.scoreTrial([scorer({ type: 'llm_judge', rubric: 'r' })], outcome(), ctx);
+    expect(verdict.results[0]).toMatchObject({
+      passed: false,
+      reason: 'Scorer error: Judge refused to grade this answer',
+      details: { scorerError: true, usage: { inputTokens: 50, outputTokens: 5 }, servedBy: 'fallback-model' },
+    });
+  });
+
   it('passes when all required scorers pass, even if an optional one fails', async () => {
     const verdict = await service.scoreTrial(
       [scorer({ type: 'exact', expected: '391' }), scorer({ type: 'regex', pattern: 'nope', required: false })],

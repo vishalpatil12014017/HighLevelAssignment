@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import {
-  describeHttpError,
   GradeSchema,
+  httpError,
+  JudgeCallError,
   JUDGE_TIMEOUT_MS,
+  parseGrade,
   type JudgeClient,
   type JudgeRequest,
   type JudgeResult,
@@ -71,17 +73,16 @@ export class AnthropicJudgeClient implements JudgeClient {
       }),
       signal: AbortSignal.timeout(JUDGE_TIMEOUT_MS),
     });
-    if (!res.ok) throw new Error(`Anthropic API error ${await describeHttpError(res)}`);
+    if (!res.ok) throw await httpError('Anthropic API error', res);
 
     const body = (await res.json()) as MessagesResponse;
-    if (body.stop_reason === 'refusal') throw new Error('Judge refused to grade this answer');
-    if (body.stop_reason === 'max_tokens') throw new Error('Judge output was cut off (max_tokens)');
+    // From here on the call was answered, and billed: failures carry the usage so it is charged.
+    const usage = { inputTokens: body.usage.input_tokens, outputTokens: body.usage.output_tokens };
+    const billed = (message: string) => new JudgeCallError(message, { usage, servedBy: body.model });
+    if (body.stop_reason === 'refusal') throw billed('Judge refused to grade this answer');
+    if (body.stop_reason === 'max_tokens') throw billed('Judge output was cut off (max_tokens)');
     const text = body.content.find((b) => b.type === 'text')?.text;
-    if (!text) throw new Error('Judge returned no grade');
-    return {
-      ...GradeSchema.parse(JSON.parse(text)),
-      usage: { inputTokens: body.usage.input_tokens, outputTokens: body.usage.output_tokens },
-      servedBy: body.model,
-    };
+    if (!text) throw billed('Judge returned no grade');
+    return { ...parseGrade(text, billed), usage, servedBy: body.model };
   }
 }

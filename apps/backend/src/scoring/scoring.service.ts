@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { ScoreResult, ScorerDefinition, TrialVerdict } from '@evals/shared';
+import { JudgeCallError } from './judge/judge-client.js';
 import { scoreCommand } from './scorers/command.js';
 import { scoreExact } from './scorers/exact.js';
 import { scoreFile } from './scorers/file.js';
@@ -24,7 +25,17 @@ export class ScoringService {
         result = await this.run(def, outcome, ctx);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        result = { passed: false, value: 0, reason: `Scorer error: ${message}`, details: { scorerError: true } };
+        // A judge that answered unusably was still billed: keep its usage so the cost is charged.
+        const billed =
+          err instanceof JudgeCallError && err.info.usage
+            ? { usage: err.info.usage, ...(err.info.servedBy ? { servedBy: err.info.servedBy } : {}) }
+            : {};
+        result = {
+          passed: false,
+          value: 0,
+          reason: `Scorer error: ${message}`,
+          details: { scorerError: true, ...billed },
+        };
       }
       results.push({ scorer: def.type, name: def.name ?? def.type, required: def.required, ...result });
     }

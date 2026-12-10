@@ -1,11 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AnthropicJudgeClient } from '../../src/scoring/judge/anthropic-judge.client.js';
 import type { JudgeClientFactory } from '../../src/scoring/judge/judge-client.factory.js';
-import type { JudgeClient, JudgeRequest } from '../../src/scoring/judge/judge-client.js';
+import { judgeCost } from '../../src/runner/trial-runner.service.js';
+import {
+  JudgeCallError,
+  parseRetryAfter,
+  type JudgeClient,
+  type JudgeRequest,
+} from '../../src/scoring/judge/judge-client.js';
 import { buildJudgePrompt } from '../../src/scoring/judge/judge-prompt.js';
 import { OpenAiCompatibleJudgeClient } from '../../src/scoring/judge/openai-compatible-judge.client.js';
 import { LlmJudgeScorer, VOTE_TEMPERATURE } from '../../src/scoring/scorers/llm-judge.scorer.js';
 import { outcome, scorer, toolUse } from './helpers.js';
+
+/** $1 per input token and $2 per output token, so costs are easy to read in tests. */
+const PRICE = { input: 1e6, output: 2e6, cacheRead: 0, cacheWrite: 0 };
 
 const jsonResponse = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -76,6 +85,55 @@ describe('AnthropicJudgeClient', () => {
   it('throws on an HTTP error', async () => {
     const client = new AnthropicJudgeClient('k', 'https://api.example', async () => jsonResponse({ error: 'x' }, 529));
     await expect(client.grade({ model: 'm', system: 's', prompt: 'p' })).rejects.toThrow(/529/);
+  });
+
+  it('marks a rate limit retryable and keeps its Retry-After', async () => {
+    const client = new AnthropicJudgeClient(
+      'k',
+      'https://api.example',
+      async () => new Response('slow down', { status: 429, headers: { 'retry-after': '3' } }),
+    );
+    const err = await client.grade({ model: 'm', system: 's', prompt: 'p' }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(JudgeCallError);
+    expect((err as JudgeCallError).retryable).toBe(true);
+    expect((err as JudgeCallError).info).toMatchObject({ status: 429, retryAfterMs: 3000 });
+  });
+
+  it('fails an answered but unusable reply with its usage, since it was billed', async () => {
+    const grade = (client: AnthropicJudgeClient) =>
+      client.grade({ model: 'm', system: 's', prompt: 'p' }).then(
+        () => {
+          throw new Error('expected the grade to fail');
+        },
+        (e: unknown) => e as JudgeCallError,
+      );
+    const cutOff = await grade(
+      new AnthropicJudgeClient('k', 'https://api.example', async () =>
+        reply('{"score": 0.5', { stop_reason: 'max_tokens' }),
+      ),
+    );
+    expect(cutOff.message).toBe('Judge output was cut off (max_tokens)');
+    expect(cutOff.retryable).toBe(false);
+    expect(cutOff.info).toEqual({ usage: { inputTokens: 120, outputTokens: 30 }, servedBy: 'judge-model' });
+    const invalid = await grade(
+      new AnthropicJudgeClient('k', 'https://api.example', async () => reply('{"score": 7, "reason": "r"}')),
+    );
+    expect(invalid.info.usage).toEqual({ inputTokens: 120, outputTokens: 30 });
+  });
+
+  it('never sends a temperature, even when a vote asks for one', async () => {
+    const fetchFn = vi.fn(async () => reply('{"score": 1, "reason": "ok"}'));
+    const client = new AnthropicJudgeClient('k', 'https://api.example', fetchFn);
+    await client.grade({ model: 'm', system: 's', prompt: 'p', temperature: 1 });
+    const [, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).not.toHaveProperty('temperature');
+  });
+
+  it('reads Retry-After as seconds or as an HTTP date', () => {
+    expect(parseRetryAfter('2')).toBe(2000);
+    expect(parseRetryAfter('Thu, 01 Jan 2026 00:00:10 GMT', Date.parse('Thu, 01 Jan 2026 00:00:00 GMT'))).toBe(10_000);
+    expect(parseRetryAfter(null)).toBeUndefined();
+    expect(parseRetryAfter('soon')).toBeUndefined();
   });
 
   it('rejects an out-of-range score', async () => {
@@ -248,11 +306,54 @@ describe('LlmJudgeScorer', () => {
       expect(r.details).toMatchObject({ failedVotes: ['judge timed out'], usage: { inputTokens: 200 } });
     });
 
-    it('errors when fewer than a majority of votes succeed', async () => {
-      const { judge } = panel([new Error('rate limited'), { score: 0.9 }, new Error('rate limited')]);
-      await expect(judge.score(voted(3), outcome(), ctx)).rejects.toThrow(
-        'Only 1 of 3 judge votes succeeded: rate limited',
+    it('records a scorer error, with the cost of the votes that ran, when fewer than a majority succeed', async () => {
+      const { judge } = panel([new Error('rate limited'), { score: 0.9 }, new Error('overloaded')]);
+      const r = await judge.score(voted(3), outcome(), ctx);
+      expect(r).toMatchObject({ passed: false, value: 0 });
+      expect(r.reason).toBe('Scorer error: only 1 of 3 judge votes succeeded: rate limited; overloaded');
+      expect(r.details).toMatchObject({ scorerError: true, usage: { inputTokens: 100, outputTokens: 10 } });
+      // The one vote that ran is charged; returning instead of throwing is what keeps that cost.
+      const result = { scorer: 'llm_judge' as const, name: 'j', required: true, ...r };
+      const priced = { provider: 'anthropic' as const, model: 'judge-model', price: PRICE };
+      expect(judgeCost([result], priced)).toBeCloseTo(100 * 1 + 10 * 2, 9);
+    });
+
+    it('charges a vote that was answered but unusable, and names it', async () => {
+      const cutOff = new JudgeCallError('Judge output was cut off (max_tokens)', {
+        usage: { inputTokens: 100, outputTokens: 16_000 },
+        servedBy: 'judge-model',
+      });
+      const { judge } = panel([{ score: 0.9 }, cutOff, { score: 0.8 }]);
+      const r = await judge.score(voted(3), outcome(), ctx);
+      expect(r).toMatchObject({ passed: true, value: 0.8 });
+      expect(r.reason).toBe('Lower middle of 2 votes (0.80, 0.90; 1 of 3 failed): graded 0.8');
+      expect(r.details).toMatchObject({
+        usage: { inputTokens: 300, outputTokens: 16_020 },
+        failedVotes: ['Judge output was cut off (max_tokens)'],
+      });
+      expect((r.details!.votes as unknown[]).at(-1)).toEqual({
+        error: 'Judge output was cut off (max_tokens)',
+        servedBy: 'judge-model',
+        usage: { inputTokens: 100, outputTokens: 16_000 },
+      });
+    });
+
+    it('with 5 votes, survives 2 failures and errors on 3', async () => {
+      const boom = new Error('boom');
+      const three = await panel([boom, { score: 0.2 }, { score: 0.9 }, boom, { score: 0.7 }]).judge.score(
+        voted(5),
+        outcome(),
+        ctx,
       );
+      expect(three).toMatchObject({ passed: true, value: 0.7 });
+      expect(three.reason).toBe('Median of 3 votes (0.20, 0.70, 0.90; 2 of 5 failed): graded 0.7');
+      const two = await panel([boom, { score: 0.9 }, boom, { score: 0.8 }, boom]).judge.score(voted(5), outcome(), ctx);
+      expect(two).toMatchObject({ passed: false, value: 0, details: { scorerError: true } });
+    });
+
+    it('reports the spread of the votes without floating-point noise', async () => {
+      const { judge } = panel([{ score: 0.8 }, { score: 0.1 }, { score: 0.5 }]);
+      expect((await judge.score(voted(3), outcome(), ctx)).details).toMatchObject({ spread: 0.7 });
     });
 
     it("rethrows a single vote's own error unchanged", async () => {

@@ -22,6 +22,9 @@ const EnvSchema = z.object({
   DATABASE_URL: z.string().startsWith('file:').optional(),
   JUDGE_PROVIDER: z.enum(PROVIDER_NAMES).default('anthropic'),
   JUDGE_MODEL: z.string().min(1).default('claude-sonnet-5-5'),
+  // Judge calls in flight across all trials (votes multiply them), and retries on 429/5xx.
+  JUDGE_CONCURRENCY: z.coerce.number().int().min(1).max(64).default(8),
+  JUDGE_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
   ANTHROPIC_API_KEY: OptionalSecret,
   OPENROUTER_API_KEY: OptionalSecret,
   OPENAI_API_KEY: OptionalSecret,
@@ -71,6 +74,8 @@ export class AppConfig {
   readonly databaseUrl: string;
   /** Default judge; an experiment may override it. */
   readonly judge: { provider: ProviderName; model: string };
+  /** Shared by every judge call of the process: at most `concurrency` at once, `maxRetries` on 429/5xx. */
+  readonly judgeLimits: { concurrency: number; maxRetries: number };
   readonly runner: RunnerSettings;
   /** Where tasks/, configs/ and experiments/ live, and whether to import them at startup. */
   readonly catalog: { dir: string; syncOnStart: boolean };
@@ -89,6 +94,7 @@ export class AppConfig {
     this.host = e.HOST;
     this.databaseUrl = e.DATABASE_URL ?? `file:${path.join(REPO_ROOT, '.data', 'evals.db')}`;
     this.judge = { provider: e.JUDGE_PROVIDER, model: e.JUDGE_MODEL };
+    this.judgeLimits = { concurrency: e.JUDGE_CONCURRENCY, maxRetries: e.JUDGE_MAX_RETRIES };
     this.runner = {
       hermesBin: e.HERMES_BIN ?? path.join(homedir(), '.local', 'bin', 'hermes'),
       // Outside the repository on purpose: agents can see their own HERMES_HOME, and a path inside

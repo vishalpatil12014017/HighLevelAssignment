@@ -89,7 +89,7 @@ export const CommandScorerSchema = z.object({
 });
 
 /** A judge model grades the final answer against a rubric. */
-export const LlmJudgeScorerSchema = z.object({
+export const LlmJudgeScorerSchema = z.strictObject({
   ...common,
   type: z.literal('llm_judge'),
   rubric: z.string().min(1),

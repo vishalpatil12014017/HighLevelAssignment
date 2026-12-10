@@ -159,9 +159,10 @@ Each entry records what we chose, why, and what we rejected.
   other providers. Reply constrained by structured outputs and validated with zod.
 - Platform decides pass/fail from the score; agent output is treated as data (injection guard).
 - Effort `medium`. Refusal fallback enabled; the grading model is recorded per score.
-- **Not fully deterministic:** current models reject `temperature`, so repeated grading of the
-  same answer can vary slightly. Listed in LIMITS.md. Mitigation: `votes: 3` or `5` on a judge
-  scorer takes the median of independent calls, at that multiple of the judge cost.
+- **Not fully deterministic:** current models reject `temperature` on the direct Anthropic
+  API, so repeated grading of the same answer can vary slightly. Listed in LIMITS.md.
+  Mitigation: `votes: 3` or `5` on a judge scorer takes the median of independent calls, at
+  that multiple of the judge cost.
 
 ## D24. Command scorers run isolated
 - In the trial workspace, with a minimal environment (no API keys), a timeout that kills the

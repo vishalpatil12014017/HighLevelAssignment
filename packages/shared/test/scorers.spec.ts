@@ -8,6 +8,8 @@ describe('scorer definitions', () => {
     expect(ScorerDefinitionSchema.parse({ type: 'llm_judge', rubric: 'r' })).toMatchObject({ votes: 1 });
     expect(parse({ type: 'llm_judge', rubric: 'r', votes: 3 }).success).toBe(true);
     expect(parse({ type: 'llm_judge', rubric: 'r', votes: 5 }).success).toBe(true);
+    // Strict: a misspelt "vote: 5" is an error, not a silent single vote.
+    expect(parse({ type: 'llm_judge', rubric: 'r', vote: 5 }).success).toBe(false);
     for (const votes of [0, 2, 4, 7, 1.5]) {
       expect(parse({ type: 'llm_judge', rubric: 'r', votes }).success, String(votes)).toBe(false);
     }

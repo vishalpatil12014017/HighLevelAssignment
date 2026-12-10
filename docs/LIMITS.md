@@ -87,6 +87,12 @@ limit says what it means, what is done about it now, and what would fix it. Deci
   trials share one Hermes gateway that the runner starts and stops (D29). A second run is
   refused until the first finishes.
 
+- **Judge calls are capped and retried, not queued across restarts.** Up to `JUDGE_CONCURRENCY`
+  judge calls run at once (votes multiply them); 429 and 5xx responses are retried a few times
+  with backoff. A cancelled run still waits for judge calls already in flight (up to 60 s each),
+  and trials that end in error, timeout or an integrity violation are still judged, so they cost
+  judge money even though the report leaves them out.
+
 - **One machine.** Results are stored in a local SQLite file; there is no scheduling, queue or
   shared server.
 

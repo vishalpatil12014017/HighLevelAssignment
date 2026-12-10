@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { ScorerOf } from '@evals/shared';
-import type { JudgeResult } from '../judge/judge-client.js';
+import { JudgeCallError, type JudgeResult } from '../judge/judge-client.js';
 import { JudgeClientFactory } from '../judge/judge-client.factory.js';
 import { buildJudgePrompt, JUDGE_SYSTEM_PROMPT } from '../judge/judge-prompt.js';
 import type { ScoreCheck, ScoringContext, TrialOutcome } from '../types.js';
@@ -27,41 +27,59 @@ export class LlmJudgeScorer {
       ),
     );
     const grades = settled.flatMap((s) => (s.status === 'fulfilled' ? [s.value] : []));
-    const failures = settled.flatMap((s) => (s.status === 'rejected' ? [errorMessage(s.reason)] : []));
+    const failures = settled.flatMap((s) => (s.status === 'rejected' ? [s.reason as unknown] : []));
+    const failedMessages = failures.map(errorMessage);
+    // Every call that was answered was billed, including one whose answer was unusable.
+    const calls = [
+      ...grades.map((g) => ({ score: g.score, servedBy: g.servedBy ?? ctx.judge.model, usage: g.usage })),
+      ...failures.map((err) => ({
+        error: errorMessage(err),
+        ...(err instanceof JudgeCallError && err.info.usage
+          ? { servedBy: err.info.servedBy ?? ctx.judge.model, usage: err.info.usage }
+          : {}),
+      })),
+    ];
+    const usage = {
+      inputTokens: calls.reduce((sum, c) => sum + (c.usage?.inputTokens ?? 0), 0),
+      outputTokens: calls.reduce((sum, c) => sum + (c.usage?.outputTokens ?? 0), 0),
+    };
+    const judge = `${ctx.judge.provider}/${ctx.judge.model}`;
 
     // A verdict needs most of the panel: one surviving vote out of five is not a panel.
     if (grades.length < Math.floor(def.votes / 2) + 1) {
-      const first = settled.find((s) => s.status === 'rejected');
-      if (!multi && first) throw first.reason;
-      throw new Error(`Only ${grades.length} of ${def.votes} judge votes succeeded: ${failures[0]}`);
+      // A single vote's error is thrown unchanged, as before votes existed.
+      if (!multi) throw failures[0];
+      // Several votes: report the failure as a score (not a throw) so the votes that did run,
+      // and were paid for, are still charged. scorerError keeps the trial out of the statistics.
+      return {
+        passed: false,
+        value: 0,
+        reason: `Scorer error: only ${grades.length} of ${def.votes} judge votes succeeded: ${failedMessages.join('; ')}`,
+        details: { scorerError: true, judge, passThreshold: def.passThreshold, usage, votes: calls },
+      };
     }
 
     const chosen = lowerMedian(grades);
-    const usage = {
-      inputTokens: grades.reduce((sum, g) => sum + g.usage.inputTokens, 0),
-      outputTokens: grades.reduce((sum, g) => sum + g.usage.outputTokens, 0),
-    };
     const scores = grades.map((g) => g.score).sort((a, b) => a - b);
+    const label = grades.length % 2 === 1 ? 'Median' : 'Lower middle';
+    const failedNote = failures.length ? `; ${failures.length} of ${def.votes} failed` : '';
     return {
       passed: chosen.score >= def.passThreshold,
       value: chosen.score,
       reason: multi
-        ? `Median of ${grades.length} votes (${scores.map((s) => s.toFixed(2)).join(', ')}): ${chosen.reason}`
+        ? `${label} of ${grades.length} votes (${scores.map((s) => s.toFixed(2)).join(', ')}${failedNote}): ${chosen.reason}`
         : chosen.reason,
       details: {
-        judge: `${ctx.judge.provider}/${ctx.judge.model}`,
+        judge,
         servedBy: chosen.servedBy ?? ctx.judge.model,
         passThreshold: def.passThreshold,
         usage,
         ...(multi
           ? {
-              votes: grades.map((g) => ({
-                score: g.score,
-                servedBy: g.servedBy ?? ctx.judge.model,
-                usage: g.usage,
-              })),
-              spread: scores[scores.length - 1]! - scores[0]!,
-              ...(failures.length ? { failedVotes: failures } : {}),
+              votes: calls,
+              // Rounded: 0.8 - 0.1 is 0.7000000000000001 in floating point.
+              spread: Math.round((scores[scores.length - 1]! - scores[0]!) * 1e6) / 1e6,
+              ...(failures.length ? { failedVotes: failedMessages } : {}),
             }
           : {}),
       },

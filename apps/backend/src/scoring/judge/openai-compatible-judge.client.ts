@@ -1,7 +1,8 @@
 import {
-  describeHttpError,
-  GradeSchema,
+  httpError,
+  JudgeCallError,
   JUDGE_TIMEOUT_MS,
+  parseGrade,
   type JudgeClient,
   type JudgeRequest,
   type JudgeResult,
@@ -38,17 +39,17 @@ export class OpenAiCompatibleJudgeClient implements JudgeClient {
       }),
       signal: AbortSignal.timeout(JUDGE_TIMEOUT_MS),
     });
-    if (!res.ok) throw new Error(`Judge API error ${await describeHttpError(res)}`);
+    if (!res.ok) throw await httpError('Judge API error', res);
 
     const body = (await res.json()) as ChatResponse;
-    const text = body.choices[0]?.message.content;
-    if (!text) throw new Error('Judge returned no grade');
-    return {
-      ...GradeSchema.parse(JSON.parse(text)),
-      usage: {
-        inputTokens: body.usage?.prompt_tokens ?? 0,
-        outputTokens: body.usage?.completion_tokens ?? 0,
-      },
+    // Answered, so billed: an unusable reply fails with its usage so the cost is still charged.
+    const usage = {
+      inputTokens: body.usage?.prompt_tokens ?? 0,
+      outputTokens: body.usage?.completion_tokens ?? 0,
     };
+    const billed = (message: string) => new JudgeCallError(message, { usage });
+    const text = body.choices[0]?.message.content;
+    if (!text) throw billed('Judge returned no grade');
+    return { ...parseGrade(text, billed), usage };
   }
 }
