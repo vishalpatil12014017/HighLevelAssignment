@@ -60,17 +60,27 @@ export async function scoreJson(def: ScorerOf<'json'>, outcome: TrialOutcome): P
   };
 }
 
-/** Models often wrap JSON in a markdown fence (```json ... ```); accept exactly one around the whole answer. */
+/**
+ * Models often wrap JSON in a markdown fence (```json ... ```); accept exactly one around the whole answer.
+ * Plain string checks, not a regex: the answer is agent-controlled and unbounded, and a regex with
+ * overlapping whitespace groups backtracks cubically on "```" followed by thousands of blank lines.
+ */
 export function stripCodeFence(text: string): string {
-  const fenced = /^\s*```[a-zA-Z]*\s*\n([\s\S]*?)\n\s*```\s*$/.exec(text);
-  return (fenced ? fenced[1]! : text).trim();
+  const t = text.trim();
+  if (!t.startsWith('```') || !t.endsWith('```')) return t;
+  const open = t.indexOf('\n');
+  const close = t.lastIndexOf('\n');
+  if (open === -1 || close < open) return t;
+  // Opening line: ``` plus an optional language tag; closing line: ``` alone.
+  if (!/^[a-zA-Z]*$/.test(t.slice(3, open).trim()) || t.slice(close + 1).trim() !== '```') return t;
+  return t.slice(open + 1, close).trim();
 }
 
 /** Follows a dot path through objects and arrays; own properties only, so nothing is read from prototypes. */
 export function lookup(data: unknown, dotPath: string): { found: boolean; value?: unknown } {
   let current: unknown = data;
   for (const key of dotPath.split('.')) {
-    if (Array.isArray(current) && /^\d+$/.test(key) && Number(key) < current.length) {
+    if (Array.isArray(current) && /^(0|[1-9]\d*)$/.test(key) && Number(key) < current.length) {
       current = current[Number(key)];
     } else if (
       current !== null &&

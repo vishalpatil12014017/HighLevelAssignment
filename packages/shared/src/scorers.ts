@@ -117,10 +117,25 @@ const JsonPath = z
   });
 
 /**
- * The final answer (or a workspace file) is valid JSON, and optionally has keys, types and values.
- * Partial credit: the value is the share of checks that pass (0 when the JSON does not parse).
+ * A record keyed by dot paths. zod's record silently skips an own "__proto__" key (JSON.parse
+ * creates one), which would make a check vanish instead of failing validation, so refuse it first.
  */
-export const JsonScorerSchema = z.object({
+function jsonPathRecord<T extends z.ZodType>(value: T) {
+  return z
+    .unknown()
+    .refine((v) => !(typeof v === 'object' && v !== null && Object.hasOwn(v, '__proto__')), {
+      message: '"__proto__" is not allowed as a path',
+    })
+    .pipe(z.record(JsonPath, value));
+}
+
+/**
+ * The final answer (or a workspace file) is valid JSON, and optionally has keys, types and values.
+ * Partial credit: the value is the share of checks that pass (0 when the JSON does not parse);
+ * it passes only when every check does. Strict: a misspelt option (e.g. `required_keys`) is an
+ * error, not a scorer with no checks that passes any valid JSON.
+ */
+export const JsonScorerSchema = z.strictObject({
   ...common,
   type: z.literal('json'),
   /** Read this workspace file instead of the final answer. */
@@ -128,9 +143,9 @@ export const JsonScorerSchema = z.object({
   /** Paths that must exist (any value, null included). */
   requiredKeys: z.array(JsonPath).default([]),
   /** Path -> JSON type the value must have. */
-  types: z.record(JsonPath, z.enum(JSON_VALUE_TYPES)).default({}),
+  types: jsonPathRecord(z.enum(JSON_VALUE_TYPES)).default({}),
   /** Path -> value it must deep-equal. */
-  equals: z.record(JsonPath, z.unknown()).default({}),
+  equals: jsonPathRecord(z.unknown()).default({}),
 });
 
 export const ScorerDefinitionSchema = z.discriminatedUnion('type', [

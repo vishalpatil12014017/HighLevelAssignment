@@ -15,6 +15,7 @@
 | `file` | workspace file exists / `equals` / `matches` | path must stay inside the workspace; symlinks out are refused |
 | `command` | shell command exits with `expectExitCode` | runs in the workspace, no secrets in env, timeout, output capped |
 | `llm_judge` | judge score ≥ `passThreshold` | rubric-based; judge model fixed per experiment |
+| `json` | answer (or workspace `path`) parses as JSON and every `requiredKeys` / `types` / `equals` check holds | dot paths (`items.0.id`); one markdown fence is stripped; value = share of checks passed |
 
 Every scorer returns **passed, a 0–1 value and a human-readable reason** — the reason is what
 the run inspector shows to explain a pass or fail.

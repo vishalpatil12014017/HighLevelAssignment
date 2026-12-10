@@ -46,7 +46,7 @@ export const SCORER_HELP: Record<ScorerType, string> = {
   file: 'A file exists in the workspace after the run, and optionally equals or matches given text.',
   command: 'A shell command run in the workspace after the run exits with the expected code (e.g. tests).',
   llm_judge: 'A judge model grades the final answer against a rubric (score 0–1, passes at the threshold).',
-  json: 'The final answer (or a workspace file) is valid JSON with the given keys, types and values. Partial credit per check.',
+  json: 'The final answer (or a workspace file) is valid JSON with the given keys, types and values. Passes only if every check passes; the score gives partial credit.',
 };
 
 export function newScorerDraft(type: ScorerType = 'exact'): ScorerDraft {
@@ -125,7 +125,11 @@ export function toScorer(d: ScorerDraft): ScorerDefinitionInput {
     case 'json': {
       const requiredKeys = splitList(d.jsonRequiredKeys);
       const types = Object.fromEntries(
-        splitList(d.jsonTypes).map((pair) => pair.split(':').map((part) => part.trim()) as [string, string]),
+        // "user.age" with no ": type" becomes an empty type, which the schema rejects, instead of vanishing.
+        splitList(d.jsonTypes).map((pair) => {
+          const colon = pair.indexOf(':');
+          return colon === -1 ? [pair, ''] : [pair.slice(0, colon).trim(), pair.slice(colon + 1).trim()];
+        }),
       );
       return {
         ...common,

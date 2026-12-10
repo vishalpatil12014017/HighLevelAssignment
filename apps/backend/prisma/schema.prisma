@@ -166,7 +166,7 @@ model Score {
   id        String   @id @default(cuid())
   trialId   String
   trial     Trial    @relation(fields: [trialId], references: [id], onDelete: Cascade)
-  scorer    String /// exact | regex | llm_judge | tool_call | command
+  scorer    String /// exact | regex | llm_judge | tool_call | file | command | json
   name      String
   required  Boolean  @default(true)
   passed    Boolean

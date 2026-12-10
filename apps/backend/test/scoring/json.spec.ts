@@ -93,5 +93,23 @@ describe('json helpers', () => {
   it('stripCodeFence leaves unfenced text alone', () => {
     expect(stripCodeFence('  {"a":1} ')).toBe('{"a":1}');
     expect(stripCodeFence('```\n[1]\n```')).toBe('[1]');
+    expect(stripCodeFence('\n ```json \n{"a":1}\n  ```  \n')).toBe('{"a":1}');
+    // Not a whole-answer fence: left as is, so JSON.parse fails on it.
+    expect(stripCodeFence('```json {"a":1}```')).toBe('```json {"a":1}```');
+    expect(stripCodeFence('```json\n{"a":1}\n``` and more')).toBe('```json\n{"a":1}\n``` and more');
+    expect(stripCodeFence('```js on\n{}\n```')).toBe('```js on\n{}\n```');
+  });
+
+  it('stripCodeFence stays linear on adversarial whitespace (no regex backtracking)', async () => {
+    const hostile = '```\n' + '\n'.repeat(3_000) + ' x';
+    const started = performance.now();
+    const r = await scoreJson(scorer({ type: 'json' }), outcome({ finalText: hostile }));
+    expect(performance.now() - started).toBeLessThan(500);
+    expect(r).toMatchObject({ passed: false, value: 0 });
+  });
+
+  it('lookup takes canonical array indexes only', () => {
+    expect(lookup({ a: [1, 2] }, 'a.01').found).toBe(false);
+    expect(lookup({ a: [1, 2] }, 'a.0')).toEqual({ found: true, value: 1 });
   });
 });

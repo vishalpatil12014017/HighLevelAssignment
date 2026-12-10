@@ -45,6 +45,11 @@ describe('scorer definitions', () => {
     expect(parse({ type: 'json', equals: { 'constructor.prototype': 1 } }).success).toBe(false);
     expect(parse({ type: 'json', types: { a: 'integer' } }).success).toBe(false);
     expect(parse({ type: 'json', path: '../answers.json' }).success).toBe(false);
+    // A misspelt option must be an error, not a scorer with no checks that passes any JSON.
+    expect(parse({ type: 'json', required_keys: ['answer'] }).success).toBe(false);
+    // JSON.parse makes "__proto__" an own key, which zod's record would silently drop.
+    expect(parse({ type: 'json', equals: JSON.parse('{"__proto__": 1, "a": 2}') }).success).toBe(false);
+    expect(parse({ type: 'json', types: JSON.parse('{"__proto__": "string"}') }).success).toBe(false);
     expect(parse({ type: 'json', path: 'out.json', requiredKeys: ['items.0.id'], equals: { a: [1] } }).success).toBe(
       true,
     );

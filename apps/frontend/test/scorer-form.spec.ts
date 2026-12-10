@@ -50,6 +50,10 @@ describe('toScorer', () => {
       equals: { status: 'ok' },
     });
     expect(toScorer(newScorerDraft('json'))).toEqual({ type: 'json', required: true });
+    // A type entry without ": type" is sent with an empty type, so validation fails instead of dropping it.
+    const noType = toScorer({ ...newScorerDraft('json'), jsonTypes: 'user.age, tags: array' });
+    expect(noType).toMatchObject({ types: { 'user.age': '', tags: 'array' } });
+    expect(ScorerDefinitionSchema.safeParse(noType).success).toBe(false);
     // Invalid JSON is passed through as text so the API's validation names the problem.
     expect(ScorerDefinitionSchema.safeParse(toScorer({ ...newScorerDraft('json'), jsonEquals: '{oops' })).success).toBe(
       false,
