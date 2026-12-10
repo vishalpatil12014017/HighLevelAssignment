@@ -15,6 +15,9 @@ import { TrialRunner, type JudgeSettings } from './trial-runner.service.js';
 export class RunScheduler implements OnModuleInit {
   private readonly logger = new Logger(RunScheduler.name);
   private active: { runId: string; abort: AbortController } | null = null;
+  /** The queue itself is the runs table (status 'queued', oldest first); these only serialise drain(). */
+  private draining = false;
+  private drainAgain = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -29,10 +32,18 @@ export class RunScheduler implements OnModuleInit {
     return this.active?.runId ?? null;
   }
 
-  /** A backend restart interrupts any run in progress; mark it so nothing stays "running" forever. */
+  /**
+   * A backend restart interrupts the run in progress; mark it so nothing stays "running" forever.
+   * Runs still waiting in the queue never started, so they simply resume.
+   */
   async onModuleInit(): Promise<void> {
+    await this.failInterruptedRuns();
+    this.drain();
+  }
+
+  private async failInterruptedRuns(): Promise<void> {
     const stale = await this.prisma.run.findMany({
-      where: { status: { in: ['queued', 'running'] } },
+      where: { status: 'running' },
       select: { id: true },
     });
     if (stale.length === 0) return;
@@ -55,18 +66,70 @@ export class RunScheduler implements OnModuleInit {
     this.logger.warn(`Marked ${ids.length} interrupted run(s) as failed`);
   }
 
-  /** Starts a run in the background. Only one run executes at a time, because all trials share one gateway. */
-  start(runId: string): void {
-    if (this.active) throw new Error('A run is already in progress');
-    const abort = new AbortController();
-    this.active = { runId, abort };
-    void this.execute(runId, abort.signal);
+  /**
+   * Queues a run (already stored with status 'queued'). Runs execute one at a time, oldest first,
+   * because all trials share one Hermes gateway; this one starts as soon as the runner is free.
+   */
+  start(_runId: string): void {
+    this.drain();
   }
 
-  cancel(runId: string): boolean {
-    if (this.active?.runId !== runId) return false;
-    this.active.abort.abort();
-    return true;
+  /** Stops the active run, or takes a waiting run out of the queue. False when it is neither. */
+  async cancel(runId: string): Promise<boolean> {
+    if (this.active?.runId === runId) {
+      this.active.abort.abort();
+      return true;
+    }
+    // Conditional update: if the run started in the meantime, it is no longer 'queued' and this is a no-op.
+    const cancelled = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.run.updateMany({
+        where: { id: runId, status: 'queued' },
+        data: { status: 'cancelled', finishedAt: new Date() },
+      });
+      if (count === 0) return false;
+      await tx.trial.updateMany({ where: { runId, status: 'queued' }, data: { status: 'cancelled' } });
+      return true;
+    });
+    if (cancelled) {
+      this.events.publish({ type: 'run', runId, status: 'cancelled' });
+      return true;
+    }
+    // It may have just been claimed by drain(): then it is the active run now.
+    if (this.active?.runId === runId) {
+      this.active.abort.abort();
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Starts the oldest queued run if nothing is running. Calls that arrive while a lookup is in
+   * flight are folded into one more pass, so a run queued at that moment is not missed.
+   */
+  private drain(): void {
+    this.drainAgain = true;
+    if (this.draining) return;
+    this.draining = true;
+    void (async () => {
+      try {
+        while (this.drainAgain && !this.active) {
+          this.drainAgain = false;
+          const next = await this.prisma.run.findFirst({
+            where: { status: 'queued' },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            select: { id: true },
+          });
+          if (!next) break;
+          const abort = new AbortController();
+          this.active = { runId: next.id, abort };
+          void this.execute(next.id, abort.signal);
+        }
+      } catch (err) {
+        this.logger.error(`Could not start the next queued run: ${String(err)}`);
+      } finally {
+        this.draining = false;
+      }
+    })();
   }
 
   /**
@@ -75,6 +138,16 @@ export class RunScheduler implements OnModuleInit {
    * can start straight away.
    */
   private async execute(runId: string, signal: AbortSignal): Promise<void> {
+    // Claim the run (compare-and-set). A run cancelled while it waited is not 'queued' any more.
+    const claimed = await this.prisma.run
+      .updateMany({ where: { id: runId, status: 'queued' }, data: { status: 'running', startedAt: new Date() } })
+      .then((r) => r.count === 1)
+      .catch(() => false);
+    if (!claimed) {
+      this.active = null;
+      this.drain();
+      return;
+    }
     let outcome: { status: RunStatus; error?: string };
     try {
       const run = await this.prisma.run.findUniqueOrThrow({ where: { id: runId } });
@@ -88,10 +161,7 @@ export class RunScheduler implements OnModuleInit {
       await this.sweep();
       const hermesVersion = await this.cli.version();
       await this.root.prepare(snapshot.configs.map((c) => c.provider).filter(isProviderName), hermesVersion);
-      await this.prisma.run.update({
-        where: { id: runId },
-        data: { status: 'running', startedAt: new Date(), hermesVersion },
-      });
+      await this.prisma.run.update({ where: { id: runId }, data: { hermesVersion } });
       this.events.publish({ type: 'run', runId, status: 'running' });
 
       const trials = await this.prisma.trial.findMany({
@@ -114,6 +184,7 @@ export class RunScheduler implements OnModuleInit {
       await this.finishRun(runId, outcome.status, outcome.error).catch((err: unknown) =>
         this.logger.error(`Could not record the end of run ${runId}: ${String(err)}`),
       );
+      this.drain(); // the next queued run, if any
     }
   }
 

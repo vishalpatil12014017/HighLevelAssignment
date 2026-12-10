@@ -79,6 +79,8 @@ export interface RunDetail {
   finishedAt: string | null;
   counts: StatusCounts;
   totalCostUsd: number;
+  /** For a queued run: how many runs execute before it. */
+  runsAhead: number;
   trials: RunTrialRow[];
 }
 

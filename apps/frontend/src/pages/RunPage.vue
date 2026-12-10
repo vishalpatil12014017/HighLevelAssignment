@@ -108,6 +108,10 @@ async function confirmCancel(): Promise<void> {
       </Dialog>
     </div>
     <ProblemsAlert :error="cancel.error.value" />
+    <p v-if="run.data.value.status === 'queued' && run.data.value.runsAhead > 0" class="text-sm text-muted-foreground">
+      Waiting in the queue: {{ run.data.value.runsAhead }} run{{ run.data.value.runsAhead === 1 ? '' : 's' }} ahead of
+      this one. Runs execute one at a time because they share one Hermes gateway.
+    </p>
     <p v-if="run.data.value.error" class="text-sm" style="color: var(--status-critical)">{{ run.data.value.error }}</p>
 
     <!-- Progress -->

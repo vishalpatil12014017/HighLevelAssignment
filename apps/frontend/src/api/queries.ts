@@ -45,7 +45,12 @@ export const useExperiment = (id: MaybeRefOrGetter<string | undefined>) =>
 export const useRuns = () => useQuery({ queryKey: keys.runs, queryFn: () => api<RunListItem[]>('/runs') });
 
 export const useRun = (id: MaybeRefOrGetter<string>) =>
-  useQuery({ queryKey: computed(() => keys.run(toValue(id))), queryFn: () => api<RunDetail>(`/runs/${toValue(id)}`) });
+  useQuery({
+    queryKey: computed(() => keys.run(toValue(id))),
+    queryFn: () => api<RunDetail>(`/runs/${toValue(id)}`),
+    // A waiting run gets no live events until it starts; poll so its place in the queue stays current.
+    refetchInterval: (query) => (query.state.data?.status === 'queued' ? 3000 : false),
+  });
 
 export const useRunReport = (id: MaybeRefOrGetter<string>) =>
   useQuery({

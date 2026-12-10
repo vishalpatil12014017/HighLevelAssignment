@@ -20,10 +20,8 @@ export class RunsService {
     private readonly models: ModelListService,
   ) {}
 
+  /** Creates a run and queues it. It starts at once if the runner is free, otherwise after the runs ahead of it. */
   async startRun(experimentId: string) {
-    if (this.scheduler.activeRunId) {
-      throw new ConflictException('Another run is in progress. Wait for it to finish or cancel it.');
-    }
     const experiment = await this.prisma.experiment.findUnique({
       where: { id: experimentId },
       include: {
@@ -95,11 +93,14 @@ export class RunsService {
       await tx.trial.createMany({ data: trialRows(created.id, snapshot) });
       return created;
     });
+    const ahead = await this.runsAhead(run.createdAt);
     this.scheduler.start(run.id);
     return {
       id: run.id,
       status: run.status,
       trials: snapshot.tasks.length * snapshot.configs.length * snapshot.experiment.trialsPerTask,
+      /** Runs that will execute before this one (0 = it starts now). */
+      runsAhead: ahead,
     };
   }
 
@@ -168,6 +169,8 @@ export class RunsService {
       ...rest,
       counts,
       totalCostUsd,
+      /** For a queued run: how many runs execute before it. */
+      runsAhead: run.status === 'queued' ? await this.runsAhead(run.createdAt) : 0,
       trials: trials.map((t) => ({
         ...t,
         error: withHomeAsTilde(t.error),
@@ -198,10 +201,17 @@ export class RunsService {
     };
   }
 
+  /** Runs created earlier that are still waiting or running: they all go first (FIFO). */
+  private runsAhead(createdAt: Date): Promise<number> {
+    return this.prisma.run.count({ where: { status: { in: ['queued', 'running'] }, createdAt: { lt: createdAt } } });
+  }
+
   async cancel(id: string) {
     const run = await this.prisma.run.findUnique({ where: { id }, select: { status: true } });
     if (!run) throw new NotFoundException(`Run ${id} not found`);
-    if (!this.scheduler.cancel(id)) throw new ConflictException(`Run is not in progress (status: ${run.status})`);
+    if (!(await this.scheduler.cancel(id))) {
+      throw new ConflictException(`Run is not queued or in progress (status: ${run.status})`);
+    }
     return { id, status: 'cancelling' };
   }
 }

@@ -64,9 +64,13 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
     // If a test ended (or failed) while a run was still going, stop it before the database
     // and temporary folders are removed — otherwise it keeps writing into a deleted directory.
     const scheduler = app.get(RunScheduler);
+    // Empty the queue first, so cancelling the active run does not start the next one.
+    for (const { id } of await prisma.run.findMany({ where: { status: 'queued' }, select: { id: true } })) {
+      await scheduler.cancel(id);
+    }
     const active = scheduler.activeRunId;
     if (active) {
-      scheduler.cancel(active);
+      await scheduler.cancel(active);
       for (let i = 0; i < 200 && scheduler.activeRunId; i++) await sleep(50);
     }
     await app.close();
@@ -318,16 +322,87 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
     expect(problems).toContain('no-such-skill');
   });
 
-  it('allows one run at a time and 404s unknown experiments', async () => {
-    const experimentId = await seedExperiment(prisma, {
-      tasks: [{ slug: 'hang', prompt: 'SCENARIO:hang', timeoutSec: 60, scorers: exact391 }],
-      configs: [{ slug: 'haiku' }],
+  describe('run queue', () => {
+    const hang = { tasks: [{ slug: 'hang', prompt: 'SCENARIO:hang', timeoutSec: 60, scorers: exact391 }] };
+    const ok = { tasks: [{ slug: 'ok', prompt: 'SCENARIO:ok', scorers: exact391 }] };
+    const queue = async (options: SeedOptions) => {
+      const experimentId = await seedExperiment(prisma, options);
+      return (await api().post(`/api/experiments/${experimentId}/runs`).expect(202)).body as {
+        id: string;
+        runsAhead: number;
+      };
+    };
+    const runningNow = async (runId: string) => {
+      for (let i = 0; i < 100; i++) {
+        if ((await api().get(`/api/runs/${runId}`).expect(200)).body.counts.running > 0) return;
+        await sleep(50);
+      }
+      throw new Error(`run ${runId} never started a trial`);
+    };
+
+    it('queues runs instead of refusing them, and runs them one at a time, oldest first', async () => {
+      const first = await queue({ ...hang, configs: [{ slug: 'haiku' }] });
+      const second = await queue({ ...ok, configs: [{ slug: 'sonnet', model: 'claude-sonnet-5-5' }] });
+      const third = await queue({ ...ok, configs: [{ slug: 'opus', model: 'claude-opus-5-5' }] });
+      expect([first.runsAhead, second.runsAhead, third.runsAhead]).toEqual([0, 1, 2]);
+      await runningNow(first.id);
+
+      // Waiting runs have not started and know their place in the line.
+      const waiting = (await api().get(`/api/runs/${third.id}`).expect(200)).body;
+      expect(waiting).toMatchObject({ status: 'queued', startedAt: null, runsAhead: 2 });
+
+      await api().post(`/api/runs/${first.id}/cancel`).expect(202);
+      const runs = [await waitForRun(app, first.id), await waitForRun(app, second.id), await waitForRun(app, third.id)];
+      expect(runs.map((r) => r.status)).toEqual(['cancelled', 'completed', 'completed']);
+      const times = await prisma.run.findMany({
+        where: { id: { in: runs.map((r) => r.id) } },
+        select: { id: true, startedAt: true, finishedAt: true },
+      });
+      const at = (id: string) => times.find((t) => t.id === id)!;
+      // Strictly one after another: each starts only after the previous one finished.
+      expect(at(second.id).startedAt!.getTime()).toBeGreaterThanOrEqual(at(first.id).finishedAt!.getTime());
+      expect(at(third.id).startedAt!.getTime()).toBeGreaterThanOrEqual(at(second.id).finishedAt!.getTime());
+
+      await api().post('/api/experiments/does-not-exist/runs').expect(404);
     });
-    const first = await api().post(`/api/experiments/${experimentId}/runs`).expect(202);
-    await api().post(`/api/experiments/${experimentId}/runs`).expect(409);
-    await api().post('/api/experiments/does-not-exist/runs').expect(409); // busy check comes first
-    await api().post(`/api/runs/${first.body.id}/cancel`).expect(202);
-    await waitForRun(app, first.body.id);
-    await api().post('/api/experiments/does-not-exist/runs').expect(404);
+
+    it('cancels a waiting run without ever starting it', async () => {
+      const first = await queue({ ...hang, configs: [{ slug: 'haiku' }] });
+      const second = await queue({ ...ok, configs: [{ slug: 'sonnet', model: 'claude-sonnet-5-5' }] });
+      await runningNow(first.id);
+
+      await api().post(`/api/runs/${second.id}/cancel`).expect(202);
+      await api().post(`/api/runs/${second.id}/cancel`).expect(409); // already finished
+      const cancelled = (await api().get(`/api/runs/${second.id}`).expect(200)).body;
+      expect(cancelled).toMatchObject({ status: 'cancelled', startedAt: null, hermesVersion: null });
+      expect(cancelled.counts).toMatchObject({ cancelled: 1, queued: 0 });
+
+      // The active run was not affected, and nothing starts the cancelled run once the runner is free.
+      expect((await api().get(`/api/runs/${first.id}`).expect(200)).body.status).toBe('running');
+      await api().post(`/api/runs/${first.id}/cancel`).expect(202);
+      await waitForRun(app, first.id);
+      await sleep(300);
+      expect((await prisma.run.findUniqueOrThrow({ where: { id: second.id } })).startedAt).toBeNull();
+    });
+
+    it('after a restart, fails the interrupted run and resumes the ones still waiting', async () => {
+      // Two finished runs, put back into the states a crash would leave behind.
+      const interrupted = await waitForRun(app, await startRun({ ...ok, configs: [{ slug: 'haiku' }] }));
+      const waiting = await waitForRun(app, await startRun({ ...ok, configs: [{ slug: 'sonnet' }] }));
+      await prisma.run.update({ where: { id: interrupted.id }, data: { status: 'running', finishedAt: null } });
+      await prisma.run.update({
+        where: { id: waiting.id },
+        data: { status: 'queued', startedAt: null, finishedAt: null },
+      });
+      await prisma.trial.updateMany({ where: { runId: waiting.id }, data: { status: 'queued', passed: null } });
+      await prisma.score.deleteMany({ where: { trial: { runId: waiting.id } } });
+      await prisma.trialEvent.deleteMany({ where: { trial: { runId: waiting.id } } });
+
+      await app.get(RunScheduler).onModuleInit(); // what a restart runs
+
+      expect((await prisma.run.findUniqueOrThrow({ where: { id: interrupted.id } })).status).toBe('failed');
+      const resumed = await waitForRun(app, waiting.id);
+      expect(resumed).toMatchObject({ status: 'completed', counts: expect.objectContaining({ passed: 1 }) });
+    });
   });
 });
