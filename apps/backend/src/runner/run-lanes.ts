@@ -71,14 +71,24 @@ export function buildLanes(runId: string, snapshot: RunSnapshot, trials: TrialRo
   return [...lanes.values()];
 }
 
-/** Runs `worker` over `items` with at most `size` running at once. */
+/**
+ * Runs `worker` over `items` with at most `size` running at once. If one fails, no further item
+ * starts, and the first error is thrown only once the items already running have finished, so
+ * the caller never cleans up under a trial that is still running.
+ */
 export async function runPool<T>(items: T[], size: number, worker: (item: T) => Promise<void>): Promise<void> {
   let next = 0;
+  const failure: { error?: unknown; failed: boolean } = { failed: false };
   const workers = Array.from({ length: Math.min(size, items.length) }, async () => {
-    while (next < items.length) {
+    while (!failure.failed && next < items.length) {
       const item = items[next++] as T;
-      await worker(item);
+      try {
+        await worker(item);
+      } catch (error) {
+        if (!failure.failed) Object.assign(failure, { failed: true, error });
+      }
     }
   });
   await Promise.all(workers);
+  if (failure.failed) throw failure.error;
 }

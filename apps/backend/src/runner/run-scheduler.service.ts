@@ -11,11 +11,10 @@ import { RunEventsService } from './run-events.service.js';
 import { buildLanes, runPool, type Lane } from './run-lanes.js';
 import { TrialRunner, type JudgeSettings } from './trial-runner.service.js';
 
-/** The run's cost cap while it runs: set once a lane finds the spend at or above it. */
+/** The run's cost cap while it runs: `reached` is set once a lane finds the spend at or above it. */
 interface CostGate {
   capUsd: number | null;
   reached: boolean;
-  spentUsd: number;
 }
 
 /** Why a trial that was still queued when the run ended never started. */
@@ -116,17 +115,21 @@ export class RunScheduler implements OnModuleInit {
         select: { id: true, taskId: true, agentConfigId: true, repetition: true },
       });
       const lanes = buildLanes(runId, snapshot, trials);
-      const gate: CostGate = { capUsd: snapshot.budget?.maxCostUsd ?? null, reached: false, spentUsd: 0 };
+      const gate: CostGate = { capUsd: snapshot.budget?.maxCostUsd ?? null, reached: false };
       await runPool(lanes, this.config.runner.concurrency, (lane) => this.runLane(lane, judge, signal, gate));
       // A user's cancel wins over the cap.
-      outcome = signal.aborted
-        ? { status: 'cancelled' }
-        : gate.reached
-          ? {
-              status: 'budget_exceeded',
-              error: `Stopped at the cost cap of ${dollars(gate.capUsd!)}: ${dollars(gate.spentUsd)} spent (agent + judge), so the remaining trials were not started.`,
-            }
-          : { status: 'completed' };
+      if (signal.aborted) {
+        outcome = { status: 'cancelled' };
+      } else if (gate.reached) {
+        // Read after every lane has finished, so trials still running at the cap are included.
+        const spent = await this.spentUsd(runId);
+        outcome = {
+          status: 'budget_exceeded',
+          error: `Stopped at the cost cap of ${dollars(gate.capUsd!)}: ${dollars(spent)} spent (agent + judge), so the remaining trials were not started.`,
+        };
+      } else {
+        outcome = { status: 'completed' };
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(`Run ${runId} failed: ${message}`);
@@ -158,10 +161,8 @@ export class RunScheduler implements OnModuleInit {
     for (const job of lane.jobs) {
       if (signal.aborted || gate.reached) break;
       if (gate.capUsd !== null) {
-        const spent = await this.spentUsd(job.runId);
-        if (spent >= gate.capUsd) {
+        if ((await this.spentUsd(job.runId)) >= gate.capUsd) {
           gate.reached = true;
-          gate.spentUsd = spent;
           break;
         }
       }

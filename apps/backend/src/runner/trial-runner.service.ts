@@ -197,12 +197,12 @@ export function judgeCost(results: ScoreResult[], judge: JudgeSettings): number 
   for (const r of results) {
     const usage = r.details?.usage as { inputTokens?: number; outputTokens?: number } | undefined;
     if (r.scorer !== 'llm_judge' || !usage) continue;
-    // A server-side fallback may have graded with another model; price what actually ran.
+    // A server-side fallback may have graded with another model; price what actually ran. A
+    // fallback with no known price is estimated at the configured judge's price rather than $0,
+    // so the run's cost (and its cost cap, D71) still sees it.
     const servedBy = typeof r.details?.servedBy === 'string' ? r.details.servedBy : judge.model;
-    const price =
-      servedBy === judge.model
-        ? (judge.price ?? priceOf(judge.provider, judge.model))
-        : priceOf(judge.provider, servedBy);
+    const configured = judge.price ?? priceOf(judge.provider, judge.model);
+    const price = servedBy === judge.model ? configured : (priceOf(judge.provider, servedBy) ?? configured);
     total +=
       costUsd(price, {
         input: usage.inputTokens ?? 0,

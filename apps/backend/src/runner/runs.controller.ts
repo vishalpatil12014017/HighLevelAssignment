@@ -3,12 +3,14 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   HttpCode,
   type MessageEvent,
   Param,
   Post,
   Query,
   Sse,
+  UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { StartRunSchema } from '@evals/shared';
 import { z } from 'zod';
@@ -65,7 +67,12 @@ export class RunsController {
    */
   @Post('experiments/:id/runs')
   @HttpCode(202)
-  start(@Param('id') id: string, @Body() body: unknown) {
+  start(@Param('id') id: string, @Body() body: unknown, @Headers() headers: Record<string, string | undefined>) {
+    // Only JSON bodies are parsed; any other body would be dropped, and the run start without its cap.
+    const hasBody = headers['transfer-encoding'] !== undefined || Number(headers['content-length'] ?? 0) > 0;
+    if (hasBody && !/^application\/(?:[\w.+-]+\+)?json\b/i.test(headers['content-type'] ?? '')) {
+      throw new UnsupportedMediaTypeException('Send run options as JSON (Content-Type: application/json).');
+    }
     const parsed = StartRunSchema.safeParse(body ?? {});
     if (!parsed.success) {
       throw new BadRequestException({ message: 'Invalid run options', problems: [z.prettifyError(parsed.error)] });

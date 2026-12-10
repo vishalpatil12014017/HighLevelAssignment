@@ -17,7 +17,7 @@ describe('parseCapInput', () => {
   });
 
   it('rejects zero, negatives and text', () => {
-    for (const text of ['0', '-1', 'abc', '1e999', '5 dollars']) {
+    for (const text of ['0', '-1', 'abc', '1e999', '5 dollars', '$', '0x10', '1e2', 'Infinity']) {
       expect(parseCapInput(text).ok).toBe(false);
     }
   });

@@ -80,7 +80,8 @@ Experiment ─< ExperimentConfig >─────────────┘   (
    (memory experiments), one lane per configuration and repetition runs the suite's tasks in
    order in one profile (D30). Lanes are interleaved so a cancelled run still compares fairly.
 5. **Run trials**, up to 3 at a time (`RUNNER_CONCURRENCY`). With a cost cap, a trial starts
-   only while the run's spend is below it; then the run ends `budget_exceeded` (D71). For each trial:
+   only while the run's spend is below it; if a trial is skipped for that, the run ends
+   `budget_exceeded` (D71). For each trial:
    - write its Hermes profile (model, tools, skills, memory, a time budget, and only its own API
      key) and its workspace with the task's files (D7, D31);
    - start `hermes chat --query-file <prompt> --provider … -m … --format stream-json` in its own

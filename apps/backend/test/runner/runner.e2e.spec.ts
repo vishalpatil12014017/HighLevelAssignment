@@ -364,6 +364,8 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
       expect(run.counts.passed).toBeLessThanOrEqual(4);
       expect(run.counts.cancelled).toBe(8 - run.counts.passed!);
       expect(run.totalCostUsd).toBeLessThan(0.25 + 2 * 0.1);
+      // The message gives the final spend, including the trial that was still running at the cap.
+      expect(run.error).toContain(`$${run.totalCostUsd.toFixed(2)} spent`);
     });
 
     it('counts a spend equal to the cap as reached', async () => {
@@ -414,6 +416,39 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
       expect(run.status).toBe('budget_exceeded');
       expect(run.counts.passed).toBe(2);
       expect(run.trials.find((t) => t.status === 'passed')!.judgeCostUsd).toBeCloseTo(0.1, 10);
+    });
+
+    it('a cancel wins over the cap', async () => {
+      // Two lanes: one trial hangs while the other spends $0.10, so the next check reaches the
+      // $0.05 cap; then the user cancels the hanging trial.
+      const scheduler = app.get(RunScheduler);
+      const original = scheduler.spentUsd.bind(scheduler);
+      let capSeen = false;
+      vi.spyOn(scheduler, 'spentUsd').mockImplementation(async (runId) => {
+        const spent = await original(runId);
+        if (spent >= 0.05) capSeen = true;
+        return spent;
+      });
+      const tasks = [{ slug: 'hang', prompt: 'SCENARIO:hang', timeoutSec: 60, scorers: exact391 }, ...costly(3)];
+      const runId = await startRun({ tasks, configs: [{ slug: 'haiku' }] }, { maxCostUsd: 0.05 });
+      for (let i = 0; i < 200 && !capSeen; i++) await sleep(25);
+      expect(capSeen).toBe(true);
+      await api().post(`/api/runs/${runId}/cancel`).expect(202);
+      const run = await waitForRun(app, runId);
+      expect(run.status).toBe('cancelled');
+      expect(run.error).toBeNull();
+      expect(run.trials.filter((t) => t.error === 'Not started: the run was cancelled').length).toBeGreaterThan(0);
+    });
+
+    it('refuses run options that are not JSON, instead of dropping the cap', async () => {
+      const experimentId = await seedExperiment(prisma, { tasks: costly(1), configs: [{ slug: 'haiku' }] });
+      const res = await api()
+        .post(`/api/experiments/${experimentId}/runs`)
+        .set('content-type', 'text/plain')
+        .send('{"maxCostUsd": 1}')
+        .expect(415);
+      expect(res.body.message).toContain('Content-Type: application/json');
+      expect(await prisma.run.count()).toBe(0);
     });
 
     it('refuses a cap when a config has no known price, and creates no run', async () => {

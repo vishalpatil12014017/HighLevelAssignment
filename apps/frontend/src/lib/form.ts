@@ -3,10 +3,11 @@
  * gives the message before the request is sent.
  */
 export function parseCapInput(text: string): { ok: true; maxCostUsd?: number } | { ok: false; message: string } {
-  const trimmed = text.trim().replace(/^\$/, '');
+  const trimmed = text.trim();
   if (trimmed === '') return { ok: true };
-  const value = Number(trimmed);
-  return Number.isFinite(value) && value > 0
+  const digits = /^\$?\s*(\d+(?:\.\d*)?|\.\d+)$/.exec(trimmed)?.[1];
+  const value = Number(digits);
+  return digits !== undefined && Number.isFinite(value) && value > 0
     ? { ok: true, maxCostUsd: value }
     : { ok: false, message: 'Enter an amount in US dollars above 0, or leave it empty for no cap.' };
 }

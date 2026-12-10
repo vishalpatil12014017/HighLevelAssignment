@@ -83,8 +83,10 @@ limit says what it means, what is done about it now, and what would fix it. Deci
 - **The cost cap is soft** (D71). It is checked before each trial starts, never during one, so
   a run can end above its cap by less than `RUNNER_CONCURRENCY` × the largest trial's cost. It
   sees only costs the runner can compute: a trial that crashes or times out has no usage
-  report, so its spend counts as $0 even though the provider may bill it. A run with a cap is
-  refused when a configuration or the judge has no known price.
+  report, so its spend counts as $0 even though the provider may bill it. The same holds for a
+  judge call that fails after the provider answered (a refusal, a cut-off or unreadable grade).
+  A run with a cap is refused when a configuration or the judge has no known price; if the
+  judge's provider falls back to a model with no known price, it is estimated at the judge's.
 
 ## 3. Running it
 

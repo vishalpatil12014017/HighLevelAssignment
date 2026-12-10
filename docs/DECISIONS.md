@@ -485,7 +485,8 @@ Each entry records what we chose, why, and what we rejected.
   trust a difference on it, so a reader should see it without opening the task.
 
 ## D71. A run can have a cost cap; it is a soft stop
-- `POST /api/experiments/:id/runs` takes an optional body `{ "maxCostUsd": <number above 0> }`.
+- `POST /api/experiments/:id/runs` takes an optional JSON body `{ "maxCostUsd": <number above 0> }`
+  (any other body is refused with 415, so a cap is never dropped silently).
   The cap is frozen into the run's snapshot. Before each trial starts, the runner adds up the
   run's spend so far, agent and judge, the same sum as the run's total cost. Once the spend has
   reached the cap, no new trial starts. Trials that never started become `cancelled` with the

@@ -93,6 +93,9 @@ describe('pricing', () => {
     const anthropic = { provider: 'anthropic' as const, model: 'claude-sonnet-5-5', price: null };
     expect(judgeCost([graded()], anthropic)).toBeCloseTo(12, 12); // built-in Sonnet price
     expect(judgeCost([graded('claude-haiku-5-5')], anthropic)).toBeCloseTo(0.6, 12); // fallback model's price
+    // A fallback with no known price is estimated at the configured judge's price, never $0.
+    expect(judgeCost([graded('some-unlisted-model')], anthropic)).toBeCloseTo(12, 12);
+    expect(judgeCost([graded('some-unlisted-model')], openrouter)).toBeCloseTo(4, 12);
   });
 });
 
@@ -176,6 +179,20 @@ describe('runPool', () => {
     });
     expect(peak).toBe(3);
     expect(done.sort()).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it('after a failure, starts nothing new and rejects only once the running items finish', async () => {
+    const started: number[] = [];
+    const finished: number[] = [];
+    const pool = runPool([1, 2, 3, 4, 5], 2, async (n) => {
+      started.push(n);
+      if (n === 1) throw new Error('lane 1 failed');
+      await new Promise((r) => setTimeout(r, 20));
+      finished.push(n);
+    });
+    await expect(pool).rejects.toThrow('lane 1 failed');
+    expect(started).toEqual([1, 2]);
+    expect(finished).toEqual([2]); // item 2 was running when item 1 failed, and was waited for
   });
 });
 

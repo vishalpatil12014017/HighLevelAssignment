@@ -41,7 +41,7 @@ GET  /api/trials/:id                  one trial: events, scores, task and config
 | `passed` / `failed` | Hermes finished normally; the scorers decide |
 | `error` | No result, or a non-zero exit code (crash, billing, provider error) — scorers still run |
 | `timeout` | Killed at the time limit, or Hermes reports its budget was hit |
-| `cancelled` | The user cancelled the run |
+| `cancelled` | Never finished: the user cancelled the run, or it never started because the run stopped at its cost cap or failed (the trial's error says which) |
 
 ## Profile scope (per experiment)
 - `trial` (default): a fresh profile per trial — full isolation.
