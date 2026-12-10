@@ -151,6 +151,7 @@ function summarizeConfig(config: RunSnapshot['configs'][number], trials: ReportT
     name: config.name,
     provider: config.provider,
     model: config.model,
+    systemPrompt: config.settings.systemPrompt ?? null,
     trials: {
       total: trials.length,
       counted: counted.length,

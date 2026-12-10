@@ -28,6 +28,16 @@ export const FixtureFileSchema = z.object({ path: WorkspacePath, content: z.stri
 export const MAX_SYSTEM_PROMPT_CHARS = 20_000;
 
 /**
+ * Characters a Hermes profile cannot carry: DEL and the C1 controls (YAML reads U+0085 as a line
+ * break and refuses the rest), the noncharacters U+FFFE/U+FFFF, and lone surrogate halves, which
+ * cannot be encoded as UTF-8 for the API.
+ */
+const UNPRINTABLE = /[\u007F-\u009F\uFFFE\uFFFF]|\p{Cs}/u;
+
+/** Text that is written into a Hermes profile (model name, system prompt). */
+export const ProfileText = z.string().refine((s) => !UNPRINTABLE.test(s), 'contains a control or invalid character');
+
+/**
  * Extra Hermes settings an agent configuration may set. Strict, so a misspelt setting
  * (`system_prompt`, `max_turns`) is an error instead of a setting that silently does nothing.
  */
@@ -37,9 +47,18 @@ export const AgentSettingsSchema = z.strictObject({
   /**
    * Instructions added to Hermes's own system prompt on every model call (Hermes config
    * `agent.system_prompt`), e.g. to compare prompt v1 and v2 on the same model. Trimmed;
-   * leave it out for none.
+   * leave it out for none. It is stored in the catalog and every run snapshot, so it must not
+   * hold secrets.
    */
-  systemPrompt: z.string().trim().min(1, 'leave it out instead of empty').max(MAX_SYSTEM_PROMPT_CHARS).optional(),
+  systemPrompt: z
+    .string()
+    .trim()
+    .min(1, 'leave it out instead of empty')
+    .max(MAX_SYSTEM_PROMPT_CHARS)
+    .pipe(ProfileText)
+    // Hermes expands ${VAR} in config values from the profile's .env, which holds the API key.
+    .refine((s) => !s.includes('${'), '"${" is not allowed: Hermes would replace ${NAME} with an environment variable')
+    .optional(),
 });
 
 export const SnapshotTaskSchema = z.object({

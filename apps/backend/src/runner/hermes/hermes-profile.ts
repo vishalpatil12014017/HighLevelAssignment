@@ -16,7 +16,7 @@ export function profileConfig(
   const agent: Record<string, unknown> = { run_budget_seconds: timeoutSec };
   if (config.settings.maxTurns !== undefined) agent.max_turns = config.settings.maxTurns;
   if (config.settings.reasoning !== undefined) agent.reasoning_effort = config.settings.reasoning;
-  // Hermes appends this to its own system prompt on every call (after preloaded skills are added).
+  // Hermes adds this after its own identity prompt on every call; preloaded skills come after it.
   if (config.settings.systemPrompt !== undefined) agent.system_prompt = config.settings.systemPrompt;
   const custom =
     config.provider === 'custom' && customBaseUrl
@@ -43,7 +43,7 @@ export async function writeProfile(
   customBaseUrl?: string,
 ): Promise<void> {
   await mkdir(dir, { recursive: true });
-  const yaml = JSON.stringify(profileConfig(config, timeoutSec, customBaseUrl), null, 2);
+  const yaml = yamlSafe(JSON.stringify(profileConfig(config, timeoutSec, customBaseUrl), null, 2));
   await writeFile(path.join(dir, 'config.yaml'), `${yaml}\n`);
   await writeFile(path.join(dir, '.env'), `${keyLine}\n`, { mode: 0o600 });
   for (const skill of config.skills) {
@@ -51,6 +51,15 @@ export async function writeProfile(
     if (await exists(target)) continue;
     await cp(path.join(skillsDir, skill), target, { recursive: true });
   }
+}
+
+/**
+ * JSON leaves some characters raw that YAML will not read as written: U+0085 is a line break to
+ * YAML (it becomes a space inside a quoted string), and DEL, the C1 controls and U+FFFE/U+FFFF
+ * make the whole file unreadable. Escaped, YAML reads them back exactly.
+ */
+export function yamlSafe(json: string): string {
+  return json.replace(/[\u007F-\u009F\uFFFE\uFFFF]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 }
 
 async function exists(p: string): Promise<boolean> {

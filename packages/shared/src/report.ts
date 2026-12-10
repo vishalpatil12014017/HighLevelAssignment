@@ -25,6 +25,8 @@ export interface ConfigSummary {
   name: string;
   provider: string;
   model: string;
+  /** The configuration's system prompt (settings.systemPrompt), or null when it has none. */
+  systemPrompt: string | null;
   trials: {
     total: number;
     /** Trials that count toward pass rate (passed, failed, error, timeout). */

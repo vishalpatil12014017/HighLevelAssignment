@@ -211,8 +211,13 @@ async function confirmCancel(): Promise<void> {
             <TableBody>
               <TableRow v-for="(c, i) in report.data.value.configs" :key="c.configId">
                 <TableCell
-                  ><span class="flex items-center gap-2"
-                    ><ConfigDot :index="i" :label="c.label" />{{ c.name }}</span
+                  ><span class="flex items-center gap-2"><ConfigDot :index="i" :label="c.label" />{{ c.name }}</span
+                  ><span
+                    v-if="c.systemPrompt"
+                    data-testid="config-system-prompt"
+                    class="block max-w-xs truncate text-xs text-muted-foreground"
+                    :title="c.systemPrompt"
+                    >System prompt: {{ c.systemPrompt }}</span
                   ></TableCell
                 >
                 <TableCell class="text-right tabular-nums"

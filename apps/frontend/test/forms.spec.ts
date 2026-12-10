@@ -138,6 +138,20 @@ describe('New configuration form', () => {
       },
     ]);
   });
+
+  it('leaves out a system prompt that is only whitespace, and counts characters', async () => {
+    const wrapper = await render(NewConfigPage);
+    await wrapper.find('#name').setValue('Plain');
+    await wrapper.find('#agent-provider').setValue('openrouter');
+    await flushPromises();
+    await wrapper.find('#agent-model').setValue('openai/gpt-5');
+    await wrapper.find('#system-prompt').setValue(' \n\t ');
+    expect(wrapper.find('[data-testid="system-prompt-count"]').text()).toBe('4 / 20,000');
+    await submit(wrapper);
+
+    expect(posted).toHaveLength(1);
+    expect(posted[0]!.body).not.toHaveProperty('settings.systemPrompt');
+  });
 });
 
 describe('New task form', () => {

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AgentSettingsSchema, PROFILE_SCOPES, SafeName } from './runs.js';
+import { AgentSettingsSchema, PROFILE_SCOPES, ProfileText, SafeName } from './runs.js';
 import { ScorerListSchema, WorkspacePath } from './scorers.js';
 
 /** Slugs come from file and folder names: lowercase letters, digits and hyphens. */
@@ -12,7 +12,7 @@ export const ConfigFileSchema = z.strictObject({
   name: z.string().min(1),
   description: z.string().default(''),
   provider: z.string().min(1),
-  model: z.string().min(1),
+  model: ProfileText.pipe(z.string().min(1)),
   toolsets: z.array(SafeName).default([]),
   skills: z.array(SafeName).default([]),
   memory: z.boolean().default(false),

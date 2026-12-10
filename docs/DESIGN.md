@@ -110,8 +110,8 @@ before any code depended on it ([steps/01-hermes-spike.md](steps/01-hermes-spike
 - **What a configuration controls:** provider and model, toolsets (`-t`), skills copied into the
   profile and loaded with `-s`, memory on or off, maximum turns, reasoning effort, and an
   optional system prompt (`settings.systemPrompt`), written to the profile as Hermes's
-  `agent.system_prompt`, which Hermes appends to its own system prompt on every model call
-  (after any preloaded skills). Two configurations that differ only in it compare prompts.
+  `agent.system_prompt`, which Hermes adds after its own identity prompt on every model call
+  (preloaded skills come after it). Two configurations that differ only in it compare prompts.
 - **The gateway.** Hermes routes chats through a background gateway; the runner starts each run
   from a known state and stops it at the end (D12).
 

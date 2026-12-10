@@ -126,6 +126,35 @@ describe('catalog sync and API', () => {
     expect(again.tasks).toMatchObject({ created: 0, updated: 0, unchanged: 2, archived: 0 });
   });
 
+  it('updates a configuration whose YAML changed only in its system prompt', async () => {
+    const alpha = (prompt: string) =>
+      `name: Alpha\nprovider: anthropic\nmodel: claude-haiku-5-5\ntoolsets: [file]\nsettings:\n  systemPrompt: ${prompt}\n`;
+    writeCatalog(catalogDir, { 'configs/alpha.yaml': alpha('Be brief.') });
+    await sync();
+    writeCatalog(catalogDir, { 'configs/alpha.yaml': alpha('Be thorough.') });
+
+    expect((await sync()).configs).toMatchObject({ updated: 1, unchanged: 1 });
+    const configs = (await api().get('/api/configs').expect(200)).body;
+    expect(configs.find((c: { slug: string }) => c.slug === 'alpha').settings).toEqual({
+      systemPrompt: 'Be thorough.',
+    });
+  });
+
+  it('skips a configuration with a misspelt setting, and archives it and the experiments using it', async () => {
+    await sync();
+    writeCatalog(catalogDir, {
+      'configs/alpha.yaml':
+        'name: Alpha\nprovider: anthropic\nmodel: claude-haiku-5-5\nsettings:\n  system_prompt: Be brief.\n',
+    });
+
+    const result = await sync();
+    expect(result.errors).toContainEqual(expect.objectContaining({ file: 'configs/alpha.yaml' }));
+    expect(result.configs).toMatchObject({ archived: 1 });
+    expect(result.experiments).toMatchObject({ archived: 1 });
+    const configs = (await api().get('/api/configs').expect(200)).body;
+    expect(configs.map((c: { slug: string }) => c.slug)).toEqual(['beta']);
+  });
+
   it('creates experiments from the API and validates them', async () => {
     await sync();
     const created = (

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { slugify } from '@evals/shared';
+import { MAX_SYSTEM_PROMPT_CHARS, slugify } from '@evals/shared';
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useCreateConfig, useProviders, useSkills } from '@/api/queries';
@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { MAX_SYSTEM_PROMPT_CHARS } from '@evals/shared';
 import { REASONING_LEVELS, selectClass, textareaClass, TOOLSETS } from '@/lib/form';
 
 const route = useRoute();
@@ -161,9 +160,15 @@ async function submit(): Promise<void> {
             :maxlength="MAX_SYSTEM_PROMPT_CHARS"
             placeholder='Added to Hermes&apos;s own system prompt on every call, e.g. "Answer with the result only, no explanation."'
           />
-          <p class="text-xs text-muted-foreground">
-            To compare two prompts, make two configurations that differ only here and run them in one experiment.
-          </p>
+          <div class="flex justify-between gap-4 text-xs text-muted-foreground">
+            <p>
+              To compare two prompts, make two configurations that differ only here and run them in one experiment. It
+              is saved in the configuration file, so keep secrets out of it; <code>${</code> is not allowed.
+            </p>
+            <span data-testid="system-prompt-count" class="shrink-0 tabular-nums">
+              {{ systemPrompt.length.toLocaleString('en-US') }} / {{ MAX_SYSTEM_PROMPT_CHARS.toLocaleString('en-US') }}
+            </span>
+          </div>
         </div>
 
         <div class="flex gap-2">

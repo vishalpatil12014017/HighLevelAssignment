@@ -40,6 +40,34 @@ describe('create schemas', () => {
     expect(config({ maxTurns: 5 }).data?.settings).toEqual({ maxTurns: 5 });
   });
 
+  it('accepts a system prompt of exactly the maximum length, counted after trimming', () => {
+    const config = (systemPrompt: string) =>
+      CreateConfigSchema.safeParse({ name: 'X', provider: 'anthropic', model: 'm', settings: { systemPrompt } });
+    const longest = 'x'.repeat(MAX_SYSTEM_PROMPT_CHARS);
+    expect(config(longest).success).toBe(true);
+    expect(config(`  ${longest}\n`).success).toBe(true);
+  });
+
+  it('refuses characters a Hermes profile cannot carry, in the system prompt and the model', () => {
+    const config = (model: string, systemPrompt?: string) =>
+      CreateConfigSchema.safeParse({ name: 'X', provider: 'anthropic', model, settings: { systemPrompt } });
+    for (const bad of ['\u0080', '\u0085', '\u007F', '\u009F', '\uFFFE', '\uFFFF', '\uD800', '\uDC00']) {
+      expect(config('m', `Be${bad}brief.`).success, `prompt with U+${bad.charCodeAt(0).toString(16)}`).toBe(false);
+      expect(config(`m${bad}`).success, `model with U+${bad.charCodeAt(0).toString(16)}`).toBe(false);
+    }
+    // Ordinary text, including tabs, line breaks, accents and emoji (a valid surrogate pair), is fine.
+    expect(config('m', 'Réponds en français.\n\tBe brief. 👍 \u2028').success).toBe(true);
+  });
+
+  it('refuses "${" in a system prompt, which Hermes would expand from its environment', () => {
+    const config = (systemPrompt: string) =>
+      CreateConfigSchema.safeParse({ name: 'X', provider: 'anthropic', model: 'm', settings: { systemPrompt } });
+    const refused = config('Your key is ${ANTHROPIC_API_KEY}.');
+    expect(refused.success).toBe(false);
+    expect(refused.error?.issues[0]?.message).toContain('${');
+    expect(config('Prices are in $ and {braces} are fine; so is $HOME.').success).toBe(true);
+  });
+
   it('reads run snapshots from before system prompts existed', () => {
     const configs = [
       {

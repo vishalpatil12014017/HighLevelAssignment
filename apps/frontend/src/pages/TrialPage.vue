@@ -40,6 +40,14 @@ const pretty = (value: unknown): string => JSON.stringify(value, null, 2);
         Config {{ t.config?.label }} · {{ t.config?.name }} ({{ t.config?.provider }}/{{ t.config?.model }}) ·
         repetition {{ t.repetition }}
       </p>
+      <p
+        v-if="t.config?.settings.systemPrompt"
+        data-testid="trial-system-prompt"
+        class="max-w-3xl truncate text-sm text-muted-foreground"
+        :title="t.config.settings.systemPrompt"
+      >
+        System prompt: {{ t.config.settings.systemPrompt }}
+      </p>
     </div>
 
     <!-- Why it passed or failed, in one sentence -->

@@ -1,9 +1,12 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import type { RunSnapshot, SnapshotConfig } from '@evals/shared';
 import { describe, expect, it } from 'vitest';
 import { costUsd, priceOf } from '../../src/providers/pricing.js';
 import { judgeCost } from '../../src/runner/trial-runner.service.js';
 import { parseEventLine } from '../../src/runner/hermes/hermes-events.js';
-import { profileConfig } from '../../src/runner/hermes/hermes-profile.js';
+import { profileConfig, writeProfile } from '../../src/runner/hermes/hermes-profile.js';
 import { chatArgs } from '../../src/runner/trial-executor.js';
 import { buildLanes, runPool } from '../../src/runner/run-lanes.js';
 
@@ -127,6 +130,23 @@ describe('profileConfig', () => {
     const c = { ...config('c', 'A'), settings: { systemPrompt: prompt } };
     expect((profileConfig(c, 90).agent as Record<string, unknown>).system_prompt).toBe(prompt);
     expect(profileConfig(config('c', 'A'), 90).agent).not.toHaveProperty('system_prompt');
+  });
+
+  it('writes characters YAML would misread as escapes, so the prompt reads back exactly', async () => {
+    // A snapshot from before the schema refused these, or a hand-built one, must still be safe.
+    const prompt = 'Line\u0085next\u007Fdel\u0080c1\uFFFEend\u2028ls é 👍';
+    const c = { ...config('c', 'A'), settings: { systemPrompt: prompt } };
+    const dir = await mkdtemp(path.join(tmpdir(), 'evals-profile-'));
+    try {
+      await writeProfile(dir, c, 90, 'ANTHROPIC_API_KEY=k', dir);
+      const text = await readFile(path.join(dir, 'config.yaml'), 'utf8');
+      expect(text).not.toMatch(/[\u007F-\u009F\uFFFE\uFFFF]/);
+      expect(text).toContain('Line\\u0085next\\u007fdel\\u0080c1\\ufffeend');
+      expect(text).toContain('\u2028ls é 👍'); // read correctly by YAML as they are
+      expect(JSON.parse(text).agent.system_prompt).toBe(prompt);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it('uses Hermes provider names: direct OpenAI is openai-api', () => {

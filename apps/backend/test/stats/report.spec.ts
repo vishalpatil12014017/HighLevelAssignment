@@ -144,6 +144,15 @@ describe('buildReport', () => {
     expect(b!.cost.unpricedTrials).toBe(3);
   });
 
+  it("names each configuration's system prompt, so two prompt variants can be told apart", () => {
+    const snap = snapshot(1);
+    snap.configs[1] = { ...snap.configs[1]!, settings: { systemPrompt: 'Answer in one word.' } };
+    const data = [...trials('t0', 'a', 'passed'), ...trials('t0', 'b', 'passed')];
+    const [a, b] = buildReport('run', 'completed', snap, data).configs;
+    expect(a!.systemPrompt).toBeNull();
+    expect(b!.systemPrompt).toBe('Answer in one word.');
+  });
+
   it('returns insufficient data with fewer than two paired tasks', () => {
     const data = [...trials('t0', 'a', 'passed'), ...trials('t0', 'b', 'failed')];
     expect(buildReport('run', 'completed', snapshot(1), data).comparisons[0]!.verdict).toBe('insufficient_data');

@@ -61,6 +61,26 @@ curl -s -X POST localhost:3000/api/tasks -H 'content-type: application/json' \
   -d '{"newSuite":{"name":"My tasks"},"task":{"name":"Say hi","prompt":"Reply with only: hi","scorers":[{"type":"exact","expected":"hi"}]}}'
 ```
 
+## Configuration settings
+`settings` takes `maxTurns`, `reasoning` and `systemPrompt`, and nothing else: a misspelt key
+(`system_prompt`, `max_turns`) is an error instead of a setting that silently does nothing.
+- **API:** `POST /api/configs` answers 400 naming the unknown key.
+- **Hand-written YAML:** the loader skips the file and logs the error at sync. The configuration
+  is then archived (hidden from the catalog), and so is every YAML experiment that lists it,
+  until the file is fixed and synced again. Past runs keep their own snapshot and are unaffected.
+
+`systemPrompt` is written to the trial profile as Hermes's `agent.system_prompt`:
+- Trimmed; at most 20,000 characters (it is sent with every model call of every trial).
+- Must not contain `${`: Hermes replaces `${NAME}` in config values with an environment variable,
+  and the profile's `.env` holds the provider key. Rejected rather than escaped.
+- DEL, C1 control characters, U+FFFE/U+FFFF and lone surrogates are rejected (YAML cannot read
+  them back as written); the same check applies to `model`.
+- It is stored in the catalog YAML and in every run snapshot, so it must not hold secrets.
+- `hermes config get agent.system_prompt` in a trial profile prints the value but also warns
+  "not a recognized config key". That only means the key is not in Hermes's list of defaults
+  (its source calls it user-owned); the setting is still used. The opt-in live test in
+  `runner.live.spec.ts` checks that it changes the agent's reply.
+
 ## Safety
 - **Loopback only by default.** A task's `command` scorer runs a shell command on this machine.
   The app has no login (assumption A2), so it now listens on 127.0.0.1 only. Checked with
