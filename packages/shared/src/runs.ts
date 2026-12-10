@@ -79,9 +79,29 @@ export const RunSnapshotSchema = z.object({
   configs: z.array(SnapshotConfigSchema).min(1),
 });
 
+/**
+ * Trial statuses a finished run may re-queue: failures of the infrastructure, not of the agent.
+ * Never `passed` or `failed`: re-rolling real results until they pass would bias the pass rate.
+ * Never `invalid`: a retry would hide that the agent read the evaluation's own files.
+ */
+export const RETRYABLE_TRIAL_STATUSES = ['error', 'timeout', 'cancelled'] as const;
+
+/** Body of POST /runs/:id/retry. Empty body = every error, timeout and cancelled trial. */
+export const RetryRunSchema = z
+  .object({
+    statuses: z
+      .array(z.enum(RETRYABLE_TRIAL_STATUSES))
+      .min(1)
+      .default([...RETRYABLE_TRIAL_STATUSES]),
+    /** Only these trials (each must be in the run and have one of `statuses`). */
+    trialIds: z.array(z.string().min(1)).min(1).optional(),
+  })
+  .strict();
+
 export type FixtureFile = z.output<typeof FixtureFileSchema>;
 export type ModelPrice = z.output<typeof ModelPriceSchema>;
 export type AgentSettings = z.output<typeof AgentSettingsSchema>;
 export type SnapshotTask = z.output<typeof SnapshotTaskSchema>;
 export type SnapshotConfig = z.output<typeof SnapshotConfigSchema>;
 export type RunSnapshot = z.output<typeof RunSnapshotSchema>;
+export type RetryRunInput = z.input<typeof RetryRunSchema>;

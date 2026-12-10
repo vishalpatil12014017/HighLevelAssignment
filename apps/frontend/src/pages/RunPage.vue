@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Square } from '@lucide/vue';
+import { RotateCcw, Square } from '@lucide/vue';
 import { computed, ref } from 'vue';
-import { useCancelRun, useExperiment, useRun, useRunReport } from '@/api/queries';
+import { useCancelRun, useExperiment, useRetryRun, useRun, useRunReport } from '@/api/queries';
 import CiScale from '@/components/charts/CiScale.vue';
 import PassRateBars from '@/components/charts/PassRateBars.vue';
 import JudgeBadges from '@/components/JudgeBadges.vue';
@@ -36,10 +36,15 @@ const cancel = useCancelRun();
 const cancelOpen = ref(false);
 
 const inProgress = computed(() => ['queued', 'running'].includes(run.data.value?.status ?? ''));
+const retry = useRetryRun();
 const { live } = useRunStream(() => props.id, inProgress);
 
 /** Trial counts by status, indexable by any status key used in the STATUS table. */
 const counts = computed<Record<string, number>>(() => run.data.value?.counts ?? {});
+/** Trials that never produced a result (error, timeout, cancelled) and can be run again in place. */
+const retryable = computed(
+  () => (counts.value.error ?? 0) + (counts.value.timeout ?? 0) + (counts.value.cancelled ?? 0),
+);
 const total = computed(() => run.data.value?.trials.length ?? 0);
 const done = computed(() => {
   const c = run.data.value?.counts;
@@ -89,6 +94,14 @@ async function confirmCancel(): Promise<void> {
           <span v-if="run.data.value.hermesVersion"> · {{ run.data.value.hermesVersion }}</span>
         </p>
       </div>
+      <Button
+        v-if="!inProgress && retryable > 0"
+        variant="outline"
+        :disabled="retry.isPending.value"
+        title="Runs error, timeout and cancelled trials again with the same snapshot; other results are kept"
+        @click="retry.mutate({ runId: props.id })"
+        ><RotateCcw /> Retry {{ retryable }} unfinished trial{{ retryable === 1 ? '' : 's' }}</Button
+      >
       <Dialog v-if="inProgress" v-model:open="cancelOpen">
         <DialogTrigger as-child
           ><Button variant="outline"><Square /> Cancel run</Button></DialogTrigger
@@ -108,6 +121,7 @@ async function confirmCancel(): Promise<void> {
       </Dialog>
     </div>
     <ProblemsAlert :error="cancel.error.value" />
+    <ProblemsAlert :error="retry.error.value" />
     <p v-if="run.data.value.error" class="text-sm" style="color: var(--status-critical)">{{ run.data.value.error }}</p>
 
     <!-- Progress -->

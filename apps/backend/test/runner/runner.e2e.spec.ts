@@ -1,6 +1,7 @@
 import {
   chmodSync,
   existsSync,
+  writeFileSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -329,5 +330,117 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
     await api().post(`/api/runs/${first.body.id}/cancel`).expect(202);
     await waitForRun(app, first.body.id);
     await api().post('/api/experiments/does-not-exist/runs').expect(404);
+  });
+
+  describe('POST /runs/:id/retry', () => {
+    const outageOver = () => writeFileSync(path.join(dir, 'hermes-root', 'fixed'), '');
+    const retry = (runId: string, body?: object) => api().post(`/api/runs/${runId}/retry`).send(body);
+
+    it('re-runs only the chosen failed-to-run trials and keeps every other result', async () => {
+      const first = await waitForRun(
+        app,
+        await startRun({
+          tasks: [
+            { slug: 'ok', prompt: 'SCENARIO:ok', scorers: exact391 },
+            { slug: 'wrong', prompt: 'SCENARIO:ok', scorers: [{ type: 'exact', expected: '392' }] },
+            { slug: 'outage', prompt: 'SCENARIO:fixable', scorers: exact391 },
+            { slug: 'hang', prompt: 'SCENARIO:hang', timeoutSec: 1, scorers: exact391 },
+          ],
+          configs: [{ slug: 'haiku' }],
+        }),
+      );
+      expect(first.counts).toMatchObject({ passed: 1, failed: 1, error: 1, timeout: 1 });
+      const before = await prisma.trial.findMany({ where: { runId: first.id }, orderBy: { id: 'asc' } });
+
+      outageOver();
+      const res = await retry(first.id, { statuses: ['error'] }).expect(202);
+      expect(res.body).toMatchObject({
+        id: first.id,
+        status: 'queued',
+        retried: 1,
+        trialIds: [trialOf(first, 'outage').id],
+      });
+
+      const second = await waitForRun(app, first.id);
+      expect(second.status).toBe('completed');
+      expect(second.counts).toMatchObject({ passed: 2, failed: 1, error: 0, timeout: 1 });
+      const outage = await trialDetail(trialOf(second, 'outage').id);
+      expect(outage).toMatchObject({ status: 'passed', error: null });
+      expect(outage.events.map((e: { seq: number; type: string }) => [e.seq, e.type])).toEqual([
+        [0, 'system'],
+        [1, 'text'],
+        [2, 'result'],
+      ]);
+      expect(outage.scores).toHaveLength(1);
+
+      // Untouched trials are byte-for-byte what they were, including when they finished.
+      const after = await prisma.trial.findMany({ where: { runId: first.id }, orderBy: { id: 'asc' } });
+      for (const slug of ['ok', 'wrong', 'hang']) {
+        const id = trialOf(first, slug).id;
+        expect(after.find((t) => t.id === id)).toEqual(before.find((t) => t.id === id));
+      }
+      const report = (await api().get(`/api/runs/${first.id}/report`).expect(200)).body;
+      expect(report.configs[0].passRate).toBe(2 / 4);
+    });
+
+    it('re-runs a whole lane in sequence scope, because memory builds up task by task', async () => {
+      const run = await waitForRun(
+        app,
+        await startRun({
+          profileScope: 'sequence',
+          tasks: [
+            { slug: 'first', prompt: 'SCENARIO:ok', scorers: exact391 },
+            { slug: 'second', prompt: 'SCENARIO:fixable', scorers: exact391 },
+          ],
+          configs: [{ slug: 'haiku' }],
+        }),
+      );
+      expect(run.counts).toMatchObject({ passed: 1, error: 1 });
+      outageOver();
+      const res = await retry(run.id).expect(202);
+      expect(res.body.retried).toBe(2); // only 'second' failed, but its lane includes 'first'
+      expect((await waitForRun(app, run.id)).counts).toMatchObject({ passed: 2, error: 0 });
+    });
+
+    it('rejects bad requests and runs that are not finished', async () => {
+      await retry('no-such-run').expect(404);
+      const done = await waitForRun(
+        app,
+        await startRun({
+          tasks: [{ slug: 'ok', prompt: 'SCENARIO:ok', scorers: exact391 }],
+          configs: [{ slug: 'haiku' }],
+        }),
+      );
+      // Re-rolling real results would bias the pass rate; invalid would hide an integrity violation.
+      for (const status of ['passed', 'failed', 'invalid']) {
+        await retry(done.id, { statuses: [status] }).expect(400);
+      }
+      await retry(done.id, { unknown: true }).expect(400);
+      expect((await retry(done.id).expect(400)).body.message).toContain('No error / timeout / cancelled trials');
+      const notRetryable = await retry(done.id, { trialIds: [done.trials[0]!.id] }).expect(400);
+      expect(notRetryable.body.problems[0]).toContain('is not in this run or is not error / timeout / cancelled');
+
+      const busy = await startRun({
+        tasks: [{ slug: 'hang', prompt: 'SCENARIO:hang', timeoutSec: 60, scorers: exact391 }],
+        configs: [{ slug: 'haiku' }],
+      });
+      await retry(busy).expect(409); // another run (this one) is in progress
+      await api().post(`/api/runs/${busy}/cancel`).expect(202);
+      await waitForRun(app, busy);
+    });
+
+    it('lets only one of two simultaneous retries of the same run through', async () => {
+      const run = await waitForRun(
+        app,
+        await startRun({
+          tasks: [{ slug: 'outage', prompt: 'SCENARIO:fixable', scorers: exact391 }],
+          configs: [{ slug: 'haiku' }],
+        }),
+      );
+      outageOver();
+      const codes = (await Promise.all([retry(run.id), retry(run.id)])).map((r) => r.status).sort();
+      expect(codes).toEqual([202, 409]);
+      expect((await waitForRun(app, run.id)).counts).toMatchObject({ passed: 1 });
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, type MessageEvent, Param, Post, Query, Sse } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, type MessageEvent, Param, Post, Query, Sse } from '@nestjs/common';
 import { defer, interval, map, merge, of, switchMap, takeWhile, type Observable } from 'rxjs';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ReportService } from '../stats/report.service.js';
@@ -67,6 +67,16 @@ export class RunsController {
   @HttpCode(202)
   cancel(@Param('id') id: string) {
     return this.runs.cancel(id);
+  }
+
+  /**
+   * Re-runs a finished run's error / timeout / cancelled trials in place. Body (optional):
+   * { statuses?: ('error' | 'timeout' | 'cancelled')[], trialIds?: string[] }.
+   */
+  @Post('runs/:id/retry')
+  @HttpCode(202)
+  retry(@Param('id') id: string, @Body() body: unknown) {
+    return this.runs.retry(id, body);
   }
 
   /** One trial with its full event timeline and scores (the run inspector). */

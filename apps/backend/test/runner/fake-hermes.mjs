@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Test double for the Hermes CLI: prints scripted stream-json events.
 // The scenario is chosen by a "SCENARIO:<name>" marker in the prompt file.
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const args = process.argv.slice(2);
@@ -68,6 +68,15 @@ switch (scenario) {
     break;
   case 'hang':
     setInterval(() => {}, 1000);
+    break;
+  case 'fixable':
+    // Crashes until a test creates <eval root>/fixed (two levels above the profile): an outage that ends.
+    if (!existsSync(path.join(process.env.HERMES_HOME, '..', '..', 'fixed'))) {
+      process.stderr.write('503 upstream unavailable\n');
+      process.exit(1);
+    }
+    emit({ type: 'text', text: '391' });
+    result('391');
     break;
   case 'inspect': {
     // Reports what the runner gave this process, so tests can check isolation.

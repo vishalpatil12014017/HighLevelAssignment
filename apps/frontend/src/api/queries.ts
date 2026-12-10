@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
-import type { CreateConfigInput, CreateExperimentInput, CreateTaskInput } from '@evals/shared';
+import type { CreateConfigInput, CreateExperimentInput, CreateTaskInput, RetryRunInput } from '@evals/shared';
 import { computed, toValue, type MaybeRefOrGetter } from 'vue';
 import { api } from './client';
 import type {
@@ -124,6 +124,23 @@ export function useCancelRun() {
   return useMutation({
     mutationFn: (runId: string) => api<{ id: string; status: string }>(`/runs/${runId}/cancel`, { method: 'POST' }),
     onSuccess: (_data, runId) => void client.invalidateQueries({ queryKey: keys.run(runId) }),
+  });
+}
+
+/** Re-runs a finished run's error / timeout / cancelled trials; passed and failed ones keep their results. */
+export function useRetryRun() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ runId, body = {} }: { runId: string; body?: RetryRunInput }) =>
+      api<{ id: string; status: string; retried: number }>(`/runs/${runId}/retry`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    onSuccess: (_data, { runId }) => {
+      void client.invalidateQueries({ queryKey: keys.run(runId) });
+      void client.invalidateQueries({ queryKey: keys.report(runId) });
+      void client.invalidateQueries({ queryKey: keys.runs });
+    },
   });
 }
 

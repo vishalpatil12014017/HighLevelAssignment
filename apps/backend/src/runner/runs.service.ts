@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { RunSnapshotSchema, TRIAL_STATUSES, type RunSnapshot, type TrialStatus } from '@evals/shared';
+import { RetryRunSchema, RunSnapshotSchema, TRIAL_STATUSES, type RunSnapshot, type TrialStatus } from '@evals/shared';
 import { z } from 'zod';
 import { AppConfig } from '../config/app-config.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -9,6 +9,7 @@ import { withHomeAsTilde } from '../common/paths-for-display.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ModelListService } from '../providers/model-list.service.js';
 import { isProviderName, PROVIDER_NAMES } from '../providers/providers.js';
+import { FINISHED_RUN_STATUSES } from './run-events.service.js';
 import { RunScheduler } from './run-scheduler.service.js';
 
 @Injectable()
@@ -198,6 +199,93 @@ export class RunsService {
     };
   }
 
+  /**
+   * Re-runs a finished run's error / timeout / cancelled trials (or the chosen ones) in place,
+   * with the run's frozen snapshot, so they stay comparable with the trials that already finished.
+   * Passed and failed trials keep their results.
+   */
+  async retry(id: string, body: unknown) {
+    const parsed = RetryRunSchema.safeParse(body ?? {});
+    if (!parsed.success) {
+      throw new BadRequestException({ message: 'Invalid retry request', problems: [z.prettifyError(parsed.error)] });
+    }
+    const { statuses, trialIds } = parsed.data;
+    if (this.scheduler.activeRunId) {
+      throw new ConflictException('Another run is in progress. Wait for it to finish or cancel it.');
+    }
+    const run = await this.prisma.run.findUnique({ where: { id }, select: { status: true, snapshot: true } });
+    if (!run) throw new NotFoundException(`Run ${id} not found`);
+    if (!FINISHED_RUN_STATUSES.has(run.status)) {
+      throw new ConflictException(`Run is still in progress (status: ${run.status})`);
+    }
+    const snapshot = RunSnapshotSchema.parse(run.snapshot);
+    // A key or skill may have been removed since the run first started.
+    const problems = preflight(snapshot, this.config);
+    if (problems.length > 0) throw new BadRequestException({ message: 'The retry cannot start', problems });
+
+    const chosen = await this.prisma.trial.findMany({
+      where: { runId: id, status: { in: statuses }, ...(trialIds ? { id: { in: trialIds } } : {}) },
+      select: { id: true, agentConfigId: true, repetition: true },
+    });
+    if (trialIds) {
+      const found = new Set(chosen.map((t) => t.id));
+      const missing = trialIds.filter((t) => !found.has(t));
+      if (missing.length > 0) {
+        throw new BadRequestException({
+          message: 'Some trials cannot be retried',
+          problems: missing.map((t) => `Trial ${t} is not in this run or is not ${statuses.join(' / ')}`),
+        });
+      }
+    }
+    if (chosen.length === 0) throw new BadRequestException(`No ${statuses.join(' / ')} trials to retry`);
+
+    let ids = chosen.map((t) => t.id);
+    if (snapshot.experiment.profileScope === 'sequence') {
+      // Memory builds up task by task inside a lane (config x repetition). One task re-run with a
+      // fresh profile would not be comparable, so every trial of an affected lane runs again.
+      const lanes = [...new Map(chosen.map((t) => [`${t.agentConfigId}:${t.repetition}`, t])).values()];
+      const laneTrials = await this.prisma.trial.findMany({
+        where: { runId: id, OR: lanes.map((t) => ({ agentConfigId: t.agentConfigId, repetition: t.repetition })) },
+        select: { id: true },
+      });
+      ids = laneTrials.map((t) => t.id);
+    }
+
+    const claimed = await this.prisma.$transaction(async (tx) => {
+      // Conditional update: of two retry requests racing for the same run, only one gets it.
+      const { count } = await tx.run.updateMany({
+        where: { id, status: { in: [...FINISHED_RUN_STATUSES] } },
+        data: { status: 'queued', error: null, finishedAt: null },
+      });
+      if (count === 0) return false;
+      await tx.trialEvent.deleteMany({ where: { trialId: { in: ids } } });
+      await tx.score.deleteMany({ where: { trialId: { in: ids } } });
+      await tx.trial.updateMany({ where: { id: { in: ids } }, data: RESET_TRIAL });
+      return true;
+    });
+    if (!claimed) throw new ConflictException('This run is already being retried');
+
+    try {
+      this.scheduler.start(id);
+    } catch {
+      // Another run started while this request was waiting on the database. Leave a consistent,
+      // finished run behind (its re-queued trials as cancelled), which can simply be retried again.
+      await this.prisma.$transaction([
+        this.prisma.trial.updateMany({ where: { runId: id, status: 'queued' }, data: { status: 'cancelled' } }),
+        this.prisma.run.update({
+          where: { id },
+          data: {
+            status: 'cancelled',
+            error: 'Retry could not start: another run started first',
+            finishedAt: new Date(),
+          },
+        }),
+      ]);
+      throw new ConflictException('Another run started first. Retry again when it has finished.');
+    }
+    return { id, status: 'queued', retried: ids.length, trialIds: ids };
+  }
+
   async cancel(id: string) {
     const run = await this.prisma.run.findUnique({ where: { id }, select: { status: true } });
     if (!run) throw new NotFoundException(`Run ${id} not found`);
@@ -205,6 +293,26 @@ export class RunsService {
     return { id, status: 'cancelling' };
   }
 }
+
+/** A re-queued trial looks like it was never run: no result, no tokens, no cost, no timings. */
+const RESET_TRIAL = {
+  status: 'queued',
+  passed: null,
+  score: null,
+  error: null,
+  finalText: null,
+  exitCode: null,
+  sessionId: null,
+  inputTokens: 0,
+  outputTokens: 0,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+  costUsd: null,
+  judgeCostUsd: 0,
+  durationMs: null,
+  startedAt: null,
+  finishedAt: null,
+} satisfies Prisma.TrialUpdateManyMutationInput;
 
 /** One trial per repetition × task × config. */
 export function trialRows(runId: string, snapshot: RunSnapshot) {
