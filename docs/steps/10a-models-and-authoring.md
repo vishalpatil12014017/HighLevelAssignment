@@ -45,7 +45,7 @@ visible to other processes, including the agent's own terminal tool).
   ("GPT 5 (no tools)" → `gpt-5-no-tools`). An existing name is refused (409).
 - **Task:** saved as `tasks/<suite>/<task>/task.yaml` plus `fixtures/`, and appended to
   `suite.yaml` (its comments are kept). Or a new suite is created with the task as its first
-  entry. Scorer cards cover `exact`, `regex`, `tool_call`, `file`, `command` and `llm_judge`;
+  entry. Scorer cards cover `exact`, `regex`, `tool_call`, `file`, `command`, `llm_judge` and `budget`;
   a judge can be given fixture files as reference.
 - Both are validated by the same schemas as hand-written YAML. If the catalog sync still
   rejects the new files, they are deleted again, so a failed request leaves nothing behind.

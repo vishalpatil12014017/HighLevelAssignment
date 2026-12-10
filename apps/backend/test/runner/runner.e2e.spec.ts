@@ -154,6 +154,30 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
     expect(calls).toEqual(['gateway stop', '--version', 'pm install --extra anthropic', 'gateway stop']);
   });
 
+  it('scores the budget from the usage and tool calls the agent reported', async () => {
+    // The fake reports 1000 input + 10 output tokens and 5 ms; the tool scenario makes one tool call.
+    const runId = await startRun({
+      tasks: [
+        { slug: 'within', prompt: 'SCENARIO:ok', scorers: [{ type: 'budget', maxTokens: 1010, maxDurationMs: 5 }] },
+        { slug: 'tokens', prompt: 'SCENARIO:ok', scorers: [{ type: 'budget', maxTokens: 1009 }] },
+        { slug: 'tools', prompt: 'SCENARIO:tool', scorers: [{ type: 'budget', maxToolCalls: 0 }] },
+        { slug: 'crash', prompt: 'SCENARIO:crash', scorers: [{ type: 'budget', maxTokens: 1_000_000 }] },
+      ],
+      configs: [{ slug: 'haiku' }],
+    });
+    const run = await waitForRun(app, runId);
+    const score = async (task: string) => (await trialDetail(trialOf(run, task).id)).scores[0];
+
+    expect(trialOf(run, 'within').status).toBe('passed');
+    expect(await score('within')).toMatchObject({ passed: true, details: { tokens: 1010, durationMs: 5 } });
+    expect(trialOf(run, 'tokens').status).toBe('failed');
+    expect((await score('tokens')).reason).toBe('Over budget on 1 of 1: 1010 tokens (max 1009).');
+    expect(trialOf(run, 'tools').status).toBe('failed');
+    expect(await score('tools')).toMatchObject({ passed: false, details: { toolCalls: 1 } });
+    // No result event: the token count is unknown, which fails the limit rather than passing it.
+    expect(await score('crash')).toMatchObject({ passed: false, details: { tokens: null } });
+  });
+
   it('installs a provider package only once per Hermes version', async () => {
     const options = {
       tasks: [{ slug: 'ok', prompt: 'SCENARIO:ok', scorers: exact391 }],

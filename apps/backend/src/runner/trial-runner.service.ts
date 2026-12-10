@@ -64,14 +64,18 @@ export class TrialRunner {
         await this.finish(job, 'cancelled', 'Cancelled by user');
         return;
       }
+      // Measured before scoring, so a slow judge or command scorer is not counted as the agent's time.
+      const r = execution.result;
+      const durationMs = r?.duration_ms ?? Date.now() - startedAt.getTime();
       const verdict = await this.scoring.scoreTrial(
         job.task.scorers,
         {
           prompt: job.task.prompt,
-          finalText: execution.result?.text ?? '',
+          finalText: r?.text ?? '',
           events: execution.events,
           workspaceDir: execution.workspaceDir,
           fixtures: job.task.fixtures,
+          usage: { tokens: r ? { input: r.tokens.input, output: r.tokens.output } : null, durationMs },
         },
         { judge },
       );
@@ -85,7 +89,7 @@ export class TrialRunner {
         ],
         [this.root.profileDir(job.profileName)],
       );
-      await this.save(job, judge, execution, verdict, startedAt, violation);
+      await this.save(job, judge, execution, verdict, durationMs, violation);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(`Trial ${job.trialId} failed: ${message}`);
@@ -100,7 +104,7 @@ export class TrialRunner {
     judge: JudgeSettings,
     execution: Execution,
     verdict: TrialVerdict,
-    startedAt: Date,
+    durationMs: number,
     violation: string | null,
   ): Promise<void> {
     const r = execution.result;
@@ -142,7 +146,7 @@ export class TrialRunner {
           cacheWriteTokens: tokens.cacheWrite,
           costUsd: costUsd(job.config.price ?? priceOf(job.config.provider, job.config.model), tokens),
           judgeCostUsd: judgeCost(verdict.results, judge),
-          durationMs: r?.duration_ms ?? Date.now() - startedAt.getTime(),
+          durationMs,
           passed: status === 'passed',
           score: verdict.score,
           finishedAt: new Date(),

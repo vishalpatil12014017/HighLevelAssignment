@@ -15,6 +15,7 @@
 | `file` | workspace file exists / `equals` / `matches` | path must stay inside the workspace; symlinks out are refused |
 | `command` | shell command exits with `expectExitCode` | runs in the workspace, no secrets in env, timeout, output capped |
 | `llm_judge` | judge score ≥ `passThreshold` | rubric-based; judge model fixed per experiment |
+| `budget` | input + output tokens ≤ `maxTokens`, run time ≤ `maxDurationMs`, tool calls ≤ `maxToolCalls` | set at least one; unknown token usage fails; value = share of limits kept |
 
 Every scorer returns **passed, a 0–1 value and a human-readable reason** — the reason is what
 the run inspector shows to explain a pass or fail.

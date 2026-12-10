@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { ScoreResult, ScorerDefinition, TrialVerdict } from '@evals/shared';
+import { scoreBudget } from './scorers/budget.js';
 import { scoreCommand } from './scorers/command.js';
 import { scoreExact } from './scorers/exact.js';
 import { scoreFile } from './scorers/file.js';
@@ -45,6 +46,8 @@ export class ScoringService {
         return scoreCommand(def, outcome);
       case 'llm_judge':
         return this.llmJudge.score(def, outcome, ctx);
+      case 'budget':
+        return scoreBudget(def, outcome);
     }
   }
 }

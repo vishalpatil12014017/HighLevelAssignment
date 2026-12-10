@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const SCORER_TYPES = ['exact', 'regex', 'tool_call', 'file', 'command', 'llm_judge'] as const;
+export const SCORER_TYPES = ['exact', 'regex', 'tool_call', 'file', 'command', 'llm_judge', 'budget'] as const;
 
 /** Fields every scorer has. */
 const common = {
@@ -103,6 +103,26 @@ export const LlmJudgeScorerSchema = z.object({
   referenceFiles: z.array(WorkspacePath).default([]),
 });
 
+/**
+ * The trial stayed within its resource limits: tokens (input + output), wall-clock time and tool calls.
+ * Partial credit: the value is the share of the set limits that were kept; it passes only if all are.
+ * Strict, so a misspelt limit (`max_tokens`) is an error instead of a limit that is silently not applied.
+ */
+export const BudgetScorerSchema = z
+  .strictObject({
+    ...common,
+    type: z.literal('budget'),
+    /** Input + output tokens the agent reported (cached input tokens count, as they are input). */
+    maxTokens: z.number().int().min(1).optional(),
+    /** The agent's own reported run time. */
+    maxDurationMs: z.number().int().min(1).optional(),
+    /** Tool calls (`tool_use` events) in the trial. 0 forbids tools entirely. */
+    maxToolCalls: z.number().int().min(0).optional(),
+  })
+  .refine((d) => d.maxTokens !== undefined || d.maxDurationMs !== undefined || d.maxToolCalls !== undefined, {
+    message: 'set at least one of maxTokens, maxDurationMs, maxToolCalls',
+  });
+
 export const ScorerDefinitionSchema = z.discriminatedUnion('type', [
   ExactScorerSchema,
   RegexScorerSchema,
@@ -110,6 +130,7 @@ export const ScorerDefinitionSchema = z.discriminatedUnion('type', [
   FileScorerSchema,
   CommandScorerSchema,
   LlmJudgeScorerSchema,
+  BudgetScorerSchema,
 ]);
 
 /** A task's scorers: at least one, and at least one of them required. */

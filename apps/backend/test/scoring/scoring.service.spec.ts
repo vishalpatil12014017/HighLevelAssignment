@@ -23,6 +23,17 @@ describe('ScoringService', () => {
     expect(verdict.score).toBe(0.5);
   });
 
+  it('dispatches the budget scorer with the usage the runner measured', async () => {
+    const verdict = await service.scoreTrial(
+      [scorer({ type: 'exact', expected: '391' }), scorer({ type: 'budget', maxTokens: 500, required: false })],
+      outcome({ finalText: '391', usage: { tokens: { input: 450, output: 100 }, durationMs: 1 } }),
+      ctx,
+    );
+    expect(verdict.results[1]).toMatchObject({ scorer: 'budget', passed: false, value: 0 });
+    // An optional budget is a quality signal: it lowers the score, not the pass.
+    expect(verdict).toMatchObject({ passed: true, score: 0.5 });
+  });
+
   it('fails when a required scorer fails', async () => {
     const verdict = await service.scoreTrial(
       [scorer({ type: 'exact', expected: '391' })],

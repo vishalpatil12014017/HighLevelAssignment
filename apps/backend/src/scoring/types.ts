@@ -13,6 +13,15 @@ export interface TrialOutcome {
   workspaceDir: string;
   /** The task's fixture files as defined (not as the agent may have left them). */
   fixtures: FixtureFile[];
+  /** What the trial used; the same numbers that are stored on the trial. */
+  usage: TrialUsage;
+}
+
+export interface TrialUsage {
+  /** Input (cached included) and output tokens; null when the agent reported no result (crash, timeout). */
+  tokens: { input: number; output: number } | null;
+  /** The agent's reported run time, or wall-clock time since the trial started when it reported none. */
+  durationMs: number;
 }
 
 export interface ScoringContext {

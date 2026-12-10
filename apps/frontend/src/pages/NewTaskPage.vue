@@ -258,6 +258,21 @@ async function submit(): Promise<void> {
               </div>
             </div>
 
+            <div v-else-if="s.type === 'budget'" class="grid gap-3 sm:grid-cols-3">
+              <div class="space-y-1">
+                <Label :for="`scorer-${i}-max-tokens`">Max tokens (in + out)</Label>
+                <Input :id="`scorer-${i}-max-tokens`" v-model="s.maxTokens" type="number" min="1" />
+              </div>
+              <div class="space-y-1">
+                <Label :for="`scorer-${i}-max-seconds`">Max seconds</Label>
+                <Input :id="`scorer-${i}-max-seconds`" v-model="s.maxSeconds" type="number" min="0.001" step="any" />
+              </div>
+              <div class="space-y-1">
+                <Label :for="`scorer-${i}-max-tool-calls`">Max tool calls</Label>
+                <Input :id="`scorer-${i}-max-tool-calls`" v-model="s.maxToolCalls" type="number" min="0" />
+              </div>
+            </div>
+
             <template v-else-if="s.type === 'file'">
               <div class="grid gap-3 sm:grid-cols-[1fr_10rem]">
                 <div class="space-y-1">

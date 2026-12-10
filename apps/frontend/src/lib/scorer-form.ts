@@ -28,6 +28,11 @@ export interface ScorerDraft {
   passThreshold: string;
   includeToolCalls: boolean;
   referenceFiles: string[];
+  // budget (empty = no limit)
+  maxTokens: string;
+  /** Seconds in the form; sent as maxDurationMs. */
+  maxSeconds: string;
+  maxToolCalls: string;
 }
 
 export const SCORER_HELP: Record<ScorerType, string> = {
@@ -37,6 +42,7 @@ export const SCORER_HELP: Record<ScorerType, string> = {
   file: 'A file exists in the workspace after the run, and optionally equals or matches given text.',
   command: 'A shell command run in the workspace after the run exits with the expected code (e.g. tests).',
   llm_judge: 'A judge model grades the final answer against a rubric (score 0–1, passes at the threshold).',
+  budget: 'The trial stayed within limits on tokens, time and tool calls. Partial credit per limit kept.',
 };
 
 export function newScorerDraft(type: ScorerType = 'exact'): ScorerDraft {
@@ -61,6 +67,9 @@ export function newScorerDraft(type: ScorerType = 'exact'): ScorerDraft {
     passThreshold: '0.7',
     includeToolCalls: false,
     referenceFiles: [],
+    maxTokens: '',
+    maxSeconds: '',
+    maxToolCalls: '',
   };
 }
 
@@ -108,6 +117,18 @@ export function toScorer(d: ScorerDraft): ScorerDefinitionInput {
         includeToolCalls: d.includeToolCalls,
         referenceFiles: d.referenceFiles,
       };
+    case 'budget': {
+      const tokens = num(d.maxTokens);
+      const secs = num(d.maxSeconds);
+      const calls = num(d.maxToolCalls);
+      return {
+        ...common,
+        type: 'budget',
+        ...(tokens !== undefined ? { maxTokens: tokens } : {}),
+        ...(secs !== undefined ? { maxDurationMs: Math.round(secs * 1000) } : {}),
+        ...(calls !== undefined ? { maxToolCalls: calls } : {}),
+      };
+    }
   }
 }
 

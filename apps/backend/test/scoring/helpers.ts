@@ -8,7 +8,15 @@ import {
 import type { TrialOutcome } from '../../src/scoring/types.js';
 
 export function outcome(partial: Partial<TrialOutcome> = {}): TrialOutcome {
-  return { prompt: 'task prompt', finalText: '', events: [], workspaceDir: '/nonexistent', fixtures: [], ...partial };
+  return {
+    prompt: 'task prompt',
+    finalText: '',
+    events: [],
+    workspaceDir: '/nonexistent',
+    fixtures: [],
+    usage: { tokens: { input: 0, output: 0 }, durationMs: 0 },
+    ...partial,
+  };
 }
 
 export function toolUse(name: string, input: unknown = {}): HermesEvent {

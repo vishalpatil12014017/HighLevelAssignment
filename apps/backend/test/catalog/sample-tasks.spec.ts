@@ -89,6 +89,7 @@ const noJudge = {
 } as unknown as JudgeClientFactory;
 const scoring = new ScoringService(new LlmJudgeScorer(noJudge));
 const ctx = { judge: { provider: 'anthropic' as const, model: 'none' } };
+const NO_USAGE = { tokens: { input: 0, output: 0 }, durationMs: 0 };
 
 describe('the sample catalog', () => {
   let catalog: Catalog;
@@ -142,7 +143,14 @@ describe('the sample catalog', () => {
     for (const { key, task } of sampleTasks()) {
       const verdict = await scoring.scoreTrial(
         task.scorers,
-        { prompt: task.prompt, finalText: '', events: [], workspaceDir: workspace(task), fixtures: task.fixtures },
+        {
+          prompt: task.prompt,
+          finalText: '',
+          events: [],
+          workspaceDir: workspace(task),
+          fixtures: task.fixtures,
+          usage: NO_USAGE,
+        },
         ctx,
       );
       expect(verdict.passed, `${key} passed without any work`).toBe(false);
@@ -164,6 +172,7 @@ describe('the sample catalog', () => {
           events: [],
           workspaceDir: workspace(task, solution.files),
           fixtures: task.fixtures,
+          usage: NO_USAGE,
         },
         ctx,
       );
@@ -228,7 +237,14 @@ describe('the graded suite', () => {
     for (const task of tasks) {
       const verdict = await scoring.scoreTrial(
         task.scorers,
-        { prompt: task.prompt, finalText: '', events: [], workspaceDir: workspace(task), fixtures: task.fixtures },
+        {
+          prompt: task.prompt,
+          finalText: '',
+          events: [],
+          workspaceDir: workspace(task),
+          fixtures: task.fixtures,
+          usage: NO_USAGE,
+        },
         ctx,
       );
       expect(verdict.passed, `${task.slug} passed without any work`).toBe(false);
@@ -255,6 +271,7 @@ describe('the graded suite', () => {
           events: [],
           workspaceDir: workspace(task, readTree(path.join(reference, 'workspace'))),
           fixtures: task.fixtures,
+          usage: NO_USAGE,
         },
         ctx,
       );
