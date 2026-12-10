@@ -16,15 +16,21 @@ import { createTestDatabase } from '../helpers/test-db.js';
 
 const FAKE_HERMES = path.resolve(import.meta.dirname, 'fake-hermes.mjs');
 const exact391 = [{ type: 'exact', expected: '391' }];
+// One fake attempt: 100 uncached + 600 cache read + 300 cache write input tokens, 10 output, at Haiku 5.5 prices.
+const ONE_ATTEMPT_USD = (100 * 0.1 + 600 * 0.01 + 300 * 0.125 + 10 * 0.5) / 1e6;
 
 describe('runner automatic retries (fake Hermes)', { timeout: 60_000 }, () => {
   let dir: string;
-  let app: INestApplication;
+  let app: INestApplication | undefined;
   let prisma: PrismaService;
 
-  beforeEach(async () => {
+  beforeEach(() => {
     dir = mkdtempSync(path.join(tmpdir(), 'evals-retry-'));
     chmodSync(FAKE_HERMES, 0o755);
+  });
+
+  /** Starts the app with retries on; `env` overrides the defaults (e.g. a long backoff). */
+  const boot = async (env: Record<string, string> = {}): Promise<INestApplication> => {
     const config = new AppConfig({
       DATABASE_URL: createTestDatabase(dir),
       ANTHROPIC_API_KEY: 'test-anthropic-key',
@@ -36,6 +42,7 @@ describe('runner automatic retries (fake Hermes)', { timeout: 60_000 }, () => {
       TRIAL_KILL_GRACE_SEC: '0',
       TRIAL_MAX_RETRIES: '2',
       TRIAL_RETRY_BASE_MS: '0',
+      ...env,
     });
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(AppConfig)
@@ -45,9 +52,11 @@ describe('runner automatic retries (fake Hermes)', { timeout: 60_000 }, () => {
     app.setGlobalPrefix('api');
     await app.init();
     prisma = app.get(PrismaService);
-  });
+    return app;
+  };
 
   afterEach(async () => {
+    if (!app) return rmSync(dir, { recursive: true, force: true });
     const scheduler = app.get(RunScheduler);
     const active = scheduler.activeRunId;
     if (active) {
@@ -55,10 +64,11 @@ describe('runner automatic retries (fake Hermes)', { timeout: 60_000 }, () => {
       for (let i = 0; i < 200 && scheduler.activeRunId; i++) await sleep(50);
     }
     await app.close();
+    app = undefined;
     rmSync(dir, { recursive: true, force: true });
   }, 30_000);
 
-  const api = () => request(app.getHttpServer());
+  const api = () => request(app!.getHttpServer());
   const startRun = async (options: SeedOptions): Promise<string> => {
     const experimentId = await seedExperiment(prisma, options);
     const res = await api().post(`/api/experiments/${experimentId}/runs`).expect(202);
@@ -72,8 +82,9 @@ describe('runner automatic retries (fake Hermes)', { timeout: 60_000 }, () => {
   const trialDetail = async (id: string) => (await api().get(`/api/trials/${id}`).expect(200)).body;
 
   it('retries only transient failures, keeps only the final attempt, and records the attempt count', async () => {
+    await boot();
     const run = await waitForRun(
-      app,
+      app!,
       await startRun({
         tasks: [
           { slug: 'flaky', prompt: 'SCENARIO:flaky', scorers: exact391 },
@@ -108,5 +119,39 @@ describe('runner automatic retries (fake Hermes)', { timeout: 60_000 }, () => {
     expect(await trialDetail(trialOf(run, 'billing').id)).toMatchObject({ status: 'error', attempts: 1 });
     expect(await trialDetail(trialOf(run, 'wrong').id)).toMatchObject({ status: 'failed', attempts: 1 });
     expect(await trialDetail(trialOf(run, 'hang').id)).toMatchObject({ status: 'timeout', attempts: 1 });
+  });
+
+  it('charges the discarded attempt too', async () => {
+    await boot();
+    const run = await waitForRun(
+      app!,
+      await startRun({
+        tasks: [{ slug: 'billed', prompt: 'SCENARIO:flaky_billed', scorers: exact391 }],
+        configs: [{ slug: 'haiku' }],
+      }),
+    );
+    const trial = await trialDetail(trialOf(run, 'billed').id);
+    expect(trial).toMatchObject({ status: 'passed', attempts: 2 });
+    expect(trial.costUsd).toBeCloseTo(2 * ONE_ATTEMPT_USD, 12);
+  });
+
+  it('stops waiting at once on cancel, and keeps the cost of the attempt already made', async () => {
+    await boot({ TRIAL_RETRY_BASE_MS: '20000' }); // a backoff of 10-20 s that the cancel must cut short
+    const runId = await startRun({
+      tasks: [{ slug: 'billed', prompt: 'SCENARIO:flaky_billed', scorers: exact391 }],
+      configs: [{ slug: 'haiku' }],
+    });
+    // attempts becomes 2 just before the backoff starts.
+    for (let i = 0; i < 100 && (await prisma.trial.findFirst({ where: { runId } }))?.attempts !== 2; i++) {
+      await sleep(50);
+    }
+    const cancelledAt = Date.now();
+    await api().post(`/api/runs/${runId}/cancel`).expect(202);
+    const run = await waitForRun(app!, runId);
+    expect(Date.now() - cancelledAt).toBeLessThan(5000);
+    expect(run.status).toBe('cancelled');
+    const trial = await trialDetail(run.trials[0]!.id);
+    expect(trial).toMatchObject({ status: 'cancelled', attempts: 2 });
+    expect(trial.costUsd).toBeCloseTo(ONE_ATTEMPT_USD, 12);
   });
 });

@@ -69,6 +69,8 @@ export class TrialRunner {
         const reason = retryReason(execution);
         // An attempt that already reached the evaluation's own files is reported, never washed away by a retry.
         if (reason === null || this.violationOf(job, execution)) break;
+        // Cancelled right after a crash: keep this attempt's evidence; it is recorded as the error it was.
+        if (signal.aborted) break;
         this.logger.warn(`Trial ${job.trialId} attempt ${attempt}/${maxAttempts} failed (${reason}); retrying`);
         discardedCostUsd += this.agentCost(job, execution) ?? 0;
         await this.discardAttempt(job, attempt);
@@ -82,7 +84,7 @@ export class TrialRunner {
         execution = await this.executor.execute(job, store, signal);
       }
       if (execution.endedBy === 'cancel') {
-        await this.finish(job, 'cancelled', 'Cancelled by user');
+        await this.finish(job, 'cancelled', 'Cancelled by user', discardedCostUsd);
         return;
       }
       const verdict = await this.scoring.scoreTrial(
@@ -101,7 +103,7 @@ export class TrialRunner {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(`Trial ${job.trialId} failed: ${message}`);
-      await this.finish(job, 'error', `Runner error: ${message}`);
+      await this.finish(job, 'error', `Runner error: ${message}`, discardedCostUsd);
     } finally {
       await this.cleanup(job);
     }
@@ -142,7 +144,12 @@ export class TrialRunner {
     const dirs = [this.executor.trialDir(job), ...(job.ownsProfile ? [this.root.profileDir(job.profileName)] : [])];
     for (const dir of dirs) {
       if (this.config.runner.keepTrialFiles) {
-        await rename(dir, `${dir}.attempt-${attempt}`).catch(() => {});
+        await rename(dir, `${dir}.attempt-${attempt}`).catch(async (err: NodeJS.ErrnoException) => {
+          if (err.code === 'ENOENT') return; // nothing to set aside
+          // The next attempt must not start on this attempt's files: delete them rather than keep them.
+          this.logger.warn(`Could not keep ${dir} for debugging (${err.code ?? err.message}); deleting it`);
+          await rm(dir, { recursive: true, force: true });
+        });
       } else {
         await rm(dir, { recursive: true, force: true });
       }
@@ -207,8 +214,12 @@ export class TrialRunner {
     this.events.publish({ type: 'trial', runId: job.runId, trialId: job.trialId, status });
   }
 
-  private async finish(job: TrialJob, status: TrialStatus, error: string): Promise<void> {
-    await this.prisma.trial.update({ where: { id: job.trialId }, data: { status, error, finishedAt: new Date() } });
+  /** Ends a trial without scoring it. Attempts already discarded were still billed, so their cost is kept. */
+  private async finish(job: TrialJob, status: TrialStatus, error: string, discardedCostUsd = 0): Promise<void> {
+    await this.prisma.trial.update({
+      where: { id: job.trialId },
+      data: { status, error, finishedAt: new Date(), ...(discardedCostUsd > 0 ? { costUsd: discardedCostUsd } : {}) },
+    });
     this.events.publish({ type: 'trial', runId: job.runId, trialId: job.trialId, status });
   }
 

@@ -69,6 +69,16 @@ switch (scenario) {
   case 'hang':
     setInterval(() => {}, 1000);
     break;
+  case 'flaky_billed': {
+    // Like 'flaky', but the failed attempt returns a result with tokens (billed) and a transient error.
+    const home = process.env.HERMES_HOME;
+    const counter = path.join(home, '..', '..', `flaky-${path.basename(home)}.count`);
+    const calls = (existsSync(counter) ? Number(readFileSync(counter, 'utf8')) : 0) + 1;
+    writeFileSync(counter, String(calls));
+    if (calls === 1) result('', { exit_code: 1, error: 'Connection reset by peer' });
+    else result('391');
+    break;
+  }
   case 'flaky': {
     // Crashes on the first call for this trial, then behaves. The counter lives in the eval root
     // (two levels above the profile), because the runner deletes the profile between attempts.
