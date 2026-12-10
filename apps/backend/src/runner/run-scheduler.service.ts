@@ -11,6 +11,23 @@ import { RunEventsService } from './run-events.service.js';
 import { buildLanes, runPool, type Lane } from './run-lanes.js';
 import { TrialRunner, type JudgeSettings } from './trial-runner.service.js';
 
+/** The run's cost cap while it runs: set once a lane finds the spend at or above it. */
+interface CostGate {
+  capUsd: number | null;
+  reached: boolean;
+  spentUsd: number;
+}
+
+/** Why a trial that was still queued when the run ended never started. */
+const NOT_STARTED: Partial<Record<RunStatus, string>> = {
+  budget_exceeded: 'Not started: the run reached its cost cap',
+  cancelled: 'Not started: the run was cancelled',
+  failed: 'Not started: the run failed',
+};
+
+/** $0.30, $5.00, or up to 4 decimals for small amounts ($0.0123). */
+const dollars = (n: number) => `$${Math.abs(n - Number(n.toFixed(2))) < 1e-9 ? n.toFixed(2) : Number(n.toFixed(4))}`;
+
 @Injectable()
 export class RunScheduler implements OnModuleInit {
   private readonly logger = new Logger(RunScheduler.name);
@@ -99,8 +116,17 @@ export class RunScheduler implements OnModuleInit {
         select: { id: true, taskId: true, agentConfigId: true, repetition: true },
       });
       const lanes = buildLanes(runId, snapshot, trials);
-      await runPool(lanes, this.config.runner.concurrency, (lane) => this.runLane(lane, judge, signal));
-      outcome = { status: signal.aborted ? 'cancelled' : 'completed' };
+      const gate: CostGate = { capUsd: snapshot.budget?.maxCostUsd ?? null, reached: false, spentUsd: 0 };
+      await runPool(lanes, this.config.runner.concurrency, (lane) => this.runLane(lane, judge, signal, gate));
+      // A user's cancel wins over the cap.
+      outcome = signal.aborted
+        ? { status: 'cancelled' }
+        : gate.reached
+          ? {
+              status: 'budget_exceeded',
+              error: `Stopped at the cost cap of ${dollars(gate.capUsd!)}: ${dollars(gate.spentUsd)} spent (agent + judge), so the remaining trials were not started.`,
+            }
+          : { status: 'completed' };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(`Run ${runId} failed: ${message}`);
@@ -122,9 +148,23 @@ export class RunScheduler implements OnModuleInit {
     if (!this.config.runner.keepTrialFiles) await this.root.sweepTrialProfiles();
   }
 
-  private async runLane(lane: Lane, judge: JudgeSettings, signal: AbortSignal): Promise<void> {
+  /**
+   * The cap is a soft stop (D71): checked before each trial starts, never by killing one that
+   * is running, because a killed agent reports no usage and its spend would be lost. Trials in
+   * flight when the cap is reached still finish, so the run can end above the cap by up to
+   * RUNNER_CONCURRENCY trials.
+   */
+  private async runLane(lane: Lane, judge: JudgeSettings, signal: AbortSignal, gate: CostGate): Promise<void> {
     for (const job of lane.jobs) {
-      if (signal.aborted) break;
+      if (signal.aborted || gate.reached) break;
+      if (gate.capUsd !== null) {
+        const spent = await this.spentUsd(job.runId);
+        if (spent >= gate.capUsd) {
+          gate.reached = true;
+          gate.spentUsd = spent;
+          break;
+        }
+      }
       await this.trials.run(job, judge, signal);
     }
     if (lane.sharedProfile && !this.config.runner.keepTrialFiles) {
@@ -132,9 +172,18 @@ export class RunScheduler implements OnModuleInit {
     }
   }
 
+  /** Agent + judge spend of a run so far, counted like the run's total cost (unpriced agent cost as 0). */
+  async spentUsd(runId: string): Promise<number> {
+    const sum = await this.prisma.trial.aggregate({ where: { runId }, _sum: { costUsd: true, judgeCostUsd: true } });
+    return (sum._sum.costUsd ?? 0) + (sum._sum.judgeCostUsd ?? 0);
+  }
+
   private async finishRun(runId: string, status: RunStatus, error?: string): Promise<void> {
     await this.prisma.$transaction([
-      this.prisma.trial.updateMany({ where: { runId, status: 'queued' }, data: { status: 'cancelled' } }),
+      this.prisma.trial.updateMany({
+        where: { runId, status: 'queued' },
+        data: { status: 'cancelled', error: NOT_STARTED[status] ?? null },
+      }),
       this.prisma.run.update({
         where: { id: runId },
         data: { status, error: error ?? null, finishedAt: new Date() },

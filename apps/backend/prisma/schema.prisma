@@ -102,7 +102,7 @@ model Run {
   id            String     @id @default(cuid())
   experimentId  String
   experiment    Experiment @relation(fields: [experimentId], references: [id], onDelete: Cascade)
-  status        String     @default("queued") /// queued | running | completed | failed | cancelled
+  status        String     @default("queued") /// queued | running | completed | failed | cancelled | budget_exceeded
   snapshot      Json
   hermesVersion String?
   error         String?

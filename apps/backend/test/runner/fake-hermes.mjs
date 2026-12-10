@@ -55,6 +55,11 @@ switch (scenario) {
     result('391');
     break;
   }
+  case 'costly':
+    // 1M uncached input tokens: exactly $0.10 at Haiku's built-in price, for cost-cap tests.
+    emit({ type: 'text', text: '391' });
+    result('391', { tokens: { input: 1_000_000, output: 0, total: 1_000_000, cache_read: 0, cache_write: 0 } });
+    break;
   case 'garbage':
     process.stdout.write('this line is not json\n');
     result('391');

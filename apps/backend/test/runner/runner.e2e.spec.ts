@@ -22,6 +22,7 @@ import { PrismaService } from '../../src/prisma/prisma.service.js';
 import { ModelListService } from '../../src/providers/model-list.service.js';
 import { RunEventsService, type RunStreamEvent } from '../../src/runner/run-events.service.js';
 import { RunScheduler } from '../../src/runner/run-scheduler.service.js';
+import { LlmJudgeScorer } from '../../src/scoring/scorers/llm-judge.scorer.js';
 import { waitForRun, type RunView } from '../helpers/runs.js';
 import { seedExperiment, type SeedOptions } from '../helpers/seed.js';
 import { createTestDatabase } from '../helpers/test-db.js';
@@ -75,9 +76,9 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
   }, 30_000);
 
   const api = () => request(app.getHttpServer());
-  const startRun = async (options: SeedOptions): Promise<string> => {
+  const startRun = async (options: SeedOptions, body?: object): Promise<string> => {
     const experimentId = await seedExperiment(prisma, options);
-    const res = await api().post(`/api/experiments/${experimentId}/runs`).expect(202);
+    const res = await api().post(`/api/experiments/${experimentId}/runs`).send(body).expect(202);
     return res.body.id as string;
   };
   const trialOf = (run: RunView, task: string, config = 'A') => {
@@ -265,6 +266,8 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
     const run = await waitForRun(app, runId);
     expect(run.status).toBe('cancelled');
     expect(run.counts.cancelled).toBe(3);
+    // Two trials were running (concurrency 2); the third never started.
+    expect(run.trials.filter((t) => t.error === 'Not started: the run was cancelled')).toHaveLength(1);
   });
 
   it('marks a trial invalid when the agent reads the evaluation files, and leaves it out of the results', async () => {
@@ -316,6 +319,145 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
     const problems = (res.body.problems as string[]).join('\n');
     expect(problems).toContain('openrouter is not available (Set OPENROUTER_API_KEY in .env)');
     expect(problems).toContain('no-such-skill');
+  });
+
+  describe('cost cap', () => {
+    const costly = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ slug: `t${i}`, prompt: 'SCENARIO:costly', scorers: exact391 }));
+    const runOnOneLane = () => {
+      (app.get(AppConfig).runner as { concurrency: number }).concurrency = 1;
+    };
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('stops starting trials once the spend reaches the cap', async () => {
+      runOnOneLane();
+      // $0.10 a trial: the checks before trials 2 and 3 see $0.10 and $0.20; the one before trial 4 sees $0.30.
+      const run = await waitForRun(
+        app,
+        await startRun({ tasks: costly(6), configs: [{ slug: 'haiku' }] }, { maxCostUsd: 0.25 }),
+      );
+      expect(run.status).toBe('budget_exceeded');
+      expect(run.counts.passed).toBe(3);
+      expect(run.counts.cancelled).toBe(3);
+      expect(run.totalCostUsd).toBeCloseTo(0.3, 10);
+      expect(run.error).toBe(
+        'Stopped at the cost cap of $0.25: $0.30 spent (agent + judge), so the remaining trials were not started.',
+      );
+      for (const t of run.trials.filter((x) => x.status === 'cancelled')) {
+        expect(t.error).toBe('Not started: the run reached its cost cap');
+        expect(t.costUsd).toBeNull();
+      }
+      expect(run.budget).toEqual({ maxCostUsd: 0.25 });
+    });
+
+    it('with parallel lanes, overshoots by at most one trial per other lane', async () => {
+      const run = await waitForRun(
+        app,
+        await startRun({ tasks: costly(8), configs: [{ slug: 'haiku' }] }, { maxCostUsd: 0.25 }),
+      );
+      expect(run.status).toBe('budget_exceeded');
+      // A trial starts only while the saved spend is under $0.25 (at most 2 finished), and at most one
+      // other trial can be in flight then: so 3 or 4 trials run.
+      expect(run.counts.passed).toBeGreaterThanOrEqual(3);
+      expect(run.counts.passed).toBeLessThanOrEqual(4);
+      expect(run.counts.cancelled).toBe(8 - run.counts.passed!);
+      expect(run.totalCostUsd).toBeLessThan(0.25 + 2 * 0.1);
+    });
+
+    it('counts a spend equal to the cap as reached', async () => {
+      runOnOneLane();
+      // $0.10 + $0.10 is exactly $0.20 in floating point, so the check before trial 3 sees the cap.
+      const run = await waitForRun(
+        app,
+        await startRun({ tasks: costly(4), configs: [{ slug: 'haiku' }] }, { maxCostUsd: 0.2 }),
+      );
+      expect(run.status).toBe('budget_exceeded');
+      expect(run.counts.passed).toBe(2);
+    });
+
+    it('completes normally when only the last trial crosses the cap', async () => {
+      runOnOneLane();
+      const run = await waitForRun(
+        app,
+        await startRun({ tasks: costly(3), configs: [{ slug: 'haiku' }] }, { maxCostUsd: 0.25 }),
+      );
+      expect(run.status).toBe('completed');
+      expect(run.error).toBeNull();
+      expect(run.counts.passed).toBe(3);
+      expect(run.totalCostUsd).toBeCloseTo(0.3, 10);
+    });
+
+    it('runs with no cap when the body is empty', async () => {
+      runOnOneLane();
+      const run = await waitForRun(app, await startRun({ tasks: costly(4), configs: [{ slug: 'haiku' }] }));
+      expect(run.status).toBe('completed');
+      expect(run.counts.passed).toBe(4);
+      expect(run.budget).toBeNull();
+    });
+
+    it('counts the judge cost toward the cap', async () => {
+      runOnOneLane();
+      // Each judge call reports 50K input tokens: $0.10 at the default judge's (Sonnet's) price, on top of
+      // the agent's $0.10.
+      vi.spyOn(LlmJudgeScorer.prototype, 'score').mockResolvedValue({
+        passed: true,
+        value: 1,
+        reason: 'ok',
+        details: { usage: { inputTokens: 50_000, outputTokens: 0 } },
+      });
+      const judged = [{ type: 'llm_judge', rubric: 'Is it 391?' }];
+      const tasks = costly(4).map((t) => ({ ...t, scorers: judged }));
+      const run = await waitForRun(app, await startRun({ tasks, configs: [{ slug: 'haiku' }] }, { maxCostUsd: 0.35 }));
+      // $0.20 a trial: trial 2 starts at $0.20, trial 3 would start at $0.40.
+      expect(run.status).toBe('budget_exceeded');
+      expect(run.counts.passed).toBe(2);
+      expect(run.trials.find((t) => t.status === 'passed')!.judgeCostUsd).toBeCloseTo(0.1, 10);
+    });
+
+    it('refuses a cap when a config has no known price, and creates no run', async () => {
+      const experimentId = await seedExperiment(prisma, {
+        tasks: costly(1),
+        configs: [{ slug: 'unpriced', model: 'not-in-the-built-in-table' }],
+      });
+      const before = await prisma.run.count();
+      const res = await api().post(`/api/experiments/${experimentId}/runs`).send({ maxCostUsd: 1 }).expect(400);
+      expect((res.body.problems as string[]).join('\n')).toContain(
+        'Config A (not-in-the-built-in-table): no known price, so the cost cap cannot be enforced',
+      );
+      expect(await prisma.run.count()).toBe(before);
+      // The same experiment runs without a cap.
+      await api().post(`/api/experiments/${experimentId}/runs`).expect(202);
+    });
+
+    it.each([[{ maxCostUsd: 0 }], [{ maxCostUsd: -1 }], [{ maxCostUsd: '5' }], [{ budget: 5 }], [[1]]])(
+      'rejects invalid run options %j',
+      async (body) => {
+        const experimentId = await seedExperiment(prisma, { tasks: costly(1), configs: [{ slug: 'haiku' }] });
+        const res = await api().post(`/api/experiments/${experimentId}/runs`).send(body).expect(400);
+        expect(res.body.message).toBe('Invalid run options');
+        expect(await prisma.run.count()).toBe(0);
+      },
+    );
+
+    it('closes the event stream when the run stops at its cap', async () => {
+      runOnOneLane();
+      const seen: RunStreamEvent[] = [];
+      const subscription = app
+        .get(RunEventsService)
+        .all()
+        .subscribe((e) => seen.push(e));
+      const run = await waitForRun(
+        app,
+        await startRun({ tasks: costly(3), configs: [{ slug: 'haiku' }] }, { maxCostUsd: 0.05 }),
+      );
+      subscription.unsubscribe();
+      expect(run.status).toBe('budget_exceeded');
+      expect(seen.at(-1)).toEqual({ type: 'run', runId: run.id, status: 'budget_exceeded' });
+      const res = await api().get(`/api/runs/${run.id}/stream`).expect(200);
+      expect(res.text).toContain('"status":"budget_exceeded"');
+    });
   });
 
   it('allows one run at a time and 404s unknown experiments', async () => {

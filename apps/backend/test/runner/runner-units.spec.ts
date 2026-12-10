@@ -1,6 +1,8 @@
 import type { RunSnapshot, SnapshotConfig } from '@evals/shared';
 import { describe, expect, it } from 'vitest';
+import { AppConfig } from '../../src/config/app-config.js';
 import { costUsd, priceOf } from '../../src/providers/pricing.js';
+import { preflight } from '../../src/runner/runs.service.js';
 import { judgeCost } from '../../src/runner/trial-runner.service.js';
 import { parseEventLine } from '../../src/runner/hermes/hermes-events.js';
 import { profileConfig } from '../../src/runner/hermes/hermes-profile.js';
@@ -174,5 +176,38 @@ describe('runPool', () => {
     });
     expect(peak).toBe(3);
     expect(done.sort()).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+});
+
+describe('preflight with a cost cap', () => {
+  const appConfig = new AppConfig({ ANTHROPIC_API_KEY: 'k', HERMES_BIN: process.execPath });
+  const haiku = priceOf('anthropic', 'claude-haiku-5-5')!;
+  const judgeRubric = [{ type: 'llm_judge', rubric: 'r', required: true }] as never;
+  const capped = (o: { configPrice?: boolean; judgePrice?: boolean; judged?: boolean; cap?: boolean }): RunSnapshot => {
+    const base = snapshot('trial');
+    return {
+      ...base,
+      experiment: {
+        ...base.experiment,
+        judge: { ...base.experiment.judge, ...(o.judgePrice ? { price: haiku } : {}) },
+      },
+      tasks: base.tasks.map((t, i) => (o.judged && i === 0 ? { ...t, scorers: judgeRubric } : t)),
+      configs: base.configs.map((c, i) => (o.configPrice || i === 0 ? { ...c, price: haiku } : c)),
+      ...(o.cap ? { budget: { maxCostUsd: 1 } } : {}),
+    };
+  };
+  const priceProblems = (s: RunSnapshot) => preflight(s, appConfig).filter((p) => p.includes('cost cap'));
+
+  it('needs a price for every config and for the judge, but only when a cap is set', () => {
+    expect(priceProblems(capped({ cap: true }))).toEqual([
+      'Config B (claude-haiku-5-5): no known price, so the cost cap cannot be enforced',
+    ]);
+    expect(priceProblems(capped({ cap: true, configPrice: true, judged: true }))).toEqual([
+      'Judge (j): no known price, so the cost cap cannot be enforced',
+    ]);
+    expect(priceProblems(capped({ cap: true, configPrice: true, judged: true, judgePrice: true }))).toEqual([]);
+    // No judge scorer: the judge is never called, so its price does not matter.
+    expect(priceProblems(capped({ cap: true, configPrice: true }))).toEqual([]);
+    expect(priceProblems(capped({ judged: true }))).toEqual([]);
   });
 });

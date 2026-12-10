@@ -2,7 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 
-const FINISHED = ['completed', 'failed', 'cancelled'];
+const FINISHED = ['completed', 'failed', 'cancelled', 'budget_exceeded'];
 
 export interface RunView {
   id: string;
@@ -11,6 +11,7 @@ export interface RunView {
   hermesVersion: string | null;
   counts: Record<string, number>;
   totalCostUsd: number;
+  budget: { maxCostUsd: number } | null;
   trials: Array<{
     id: string;
     task: string;

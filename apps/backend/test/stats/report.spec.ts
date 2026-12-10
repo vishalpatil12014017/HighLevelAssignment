@@ -129,6 +129,8 @@ describe('buildReport', () => {
     expect(report.comparisons[0]!.pairedTasks).toBe(2); // t2 has no counted trials for either config
     expect(report.comparisons[0]!.notes.join(' ')).toContain('cannot reach p < 0.05');
     expect(report.partial).toBe(true);
+    // A run stopped at its cost cap is partial too: some trials never started.
+    expect(buildReport('run', 'budget_exceeded', snapshot(4), data).partial).toBe(true);
   });
 
   it('sums cost, flags unpriced trials, and gives a median latency', () => {

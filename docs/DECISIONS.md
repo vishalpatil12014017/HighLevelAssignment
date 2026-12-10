@@ -484,6 +484,25 @@ Each entry records what we chose, why, and what we rejected.
 - **Why:** whether a task is graded by a fixed rule or by another model changes how much to
   trust a difference on it, so a reader should see it without opening the task.
 
+## D71. A run can have a cost cap; it is a soft stop
+- `POST /api/experiments/:id/runs` takes an optional body `{ "maxCostUsd": <number above 0> }`.
+  The cap is frozen into the run's snapshot. Before each trial starts, the runner adds up the
+  run's spend so far, agent and judge, the same sum as the run's total cost. Once the spend has
+  reached the cap, no new trial starts. Trials that never started become `cancelled` with the
+  reason "Not started: the run reached its cost cap". The run ends as `budget_exceeded`, a
+  finished status, so the event stream closes and the report is marked partial.
+- **Soft, not hard:** a running trial is never killed at the cap. A killed agent reports no
+  usage, so its spend would be lost and the total would understate what was billed. Trials
+  already in flight finish. So the run can end above the cap, by less than
+  `RUNNER_CONCURRENCY` × the largest trial's cost.
+- **Refused without prices:** with a cap set, the pre-flight check refuses a configuration
+  whose model has no known price, and a judge with no known price when a task is judged. An
+  unpriced model counts as $0, so the cap would never be reached.
+- A run whose last trial crosses the cap ends `completed`: every trial ran.
+- A user's cancel wins over the cap (`cancelled`).
+- **Why:** an experiment with an expensive model, or one stuck in loops, can cost more than
+  expected; the cap bounds the spend of one run without losing data already paid for.
+
 ## Assumptions
 - A1. The reviewer has an API key for at least one supported provider, or a local
   OpenAI-compatible server.

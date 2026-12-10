@@ -1,3 +1,16 @@
+/**
+ * Reads the optional cost-cap field: empty means no cap. The server checks it again; this only
+ * gives the message before the request is sent.
+ */
+export function parseCapInput(text: string): { ok: true; maxCostUsd?: number } | { ok: false; message: string } {
+  const trimmed = text.trim().replace(/^\$/, '');
+  if (trimmed === '') return { ok: true };
+  const value = Number(trimmed);
+  return Number.isFinite(value) && value > 0
+    ? { ok: true, maxCostUsd: value }
+    : { ok: false, message: 'Enter an amount in US dollars above 0, or leave it empty for no cap.' };
+}
+
 // Classes for native form controls, matching the shadcn-vue Input.
 export const selectClass =
   'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30';

@@ -16,7 +16,7 @@ const experiments = useExperiments();
 const startRun = useStartRun();
 
 async function run(experimentId: string): Promise<void> {
-  const started = await startRun.mutateAsync(experimentId);
+  const started = await startRun.mutateAsync({ experimentId });
   await router.push({ name: 'run', params: { id: started.id } });
 }
 </script>

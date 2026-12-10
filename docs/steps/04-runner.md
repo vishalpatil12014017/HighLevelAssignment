@@ -4,7 +4,7 @@
 `apps/backend/src/runner/` runs an experiment's trials through Hermes and stores everything.
 
 ```
-POST /api/experiments/:id/runs        start a run (202; poll the run for progress)
+POST /api/experiments/:id/runs        start a run (202; poll the run for progress); optional body { maxCostUsd }
 GET  /api/runs/:id                    status, counts per status, cost, trial summaries
 POST /api/runs/:id/cancel             stop running trials, cancel queued ones
 GET  /api/trials/:id                  one trial: events, scores, task and config (run inspector)

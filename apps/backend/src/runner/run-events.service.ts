@@ -7,7 +7,12 @@ export type RunStreamEvent =
   | { type: 'trial'; runId: string; trialId: string; status: string }
   | { type: 'event'; runId: string; trialId: string; seq: number };
 
-export const FINISHED_RUN_STATUSES: ReadonlySet<string> = new Set(['completed', 'failed', 'cancelled']);
+export const FINISHED_RUN_STATUSES: ReadonlySet<string> = new Set([
+  'completed',
+  'failed',
+  'cancelled',
+  'budget_exceeded',
+]);
 
 /** In-process publish/subscribe for run progress (one backend process, so no broker is needed). */
 @Injectable()

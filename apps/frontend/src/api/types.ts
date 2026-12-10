@@ -79,6 +79,8 @@ export interface RunDetail {
   finishedAt: string | null;
   counts: StatusCounts;
   totalCostUsd: number;
+  /** The run's cost cap, or null when it ran without one. */
+  budget: { maxCostUsd: number } | null;
   trials: RunTrialRow[];
 }
 

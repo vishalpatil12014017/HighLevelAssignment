@@ -86,6 +86,7 @@ async function confirmCancel(): Promise<void> {
         <p class="text-sm text-muted-foreground">
           Started {{ dateTime(run.data.value.startedAt ?? run.data.value.createdAt) }} · {{ done }} / {{ total }} trials
           done · {{ inProgress ? 'cost so far' : 'cost' }} {{ usd(run.data.value.totalCostUsd) }}
+          <span v-if="run.data.value.budget"> of {{ usd(run.data.value.budget.maxCostUsd) }} cap</span>
           <span v-if="run.data.value.hermesVersion"> · {{ run.data.value.hermesVersion }}</span>
         </p>
       </div>
@@ -108,7 +109,13 @@ async function confirmCancel(): Promise<void> {
       </Dialog>
     </div>
     <ProblemsAlert :error="cancel.error.value" />
-    <p v-if="run.data.value.error" class="text-sm" style="color: var(--status-critical)">{{ run.data.value.error }}</p>
+    <p
+      v-if="run.data.value.error"
+      class="text-sm"
+      :style="run.data.value.status === 'budget_exceeded' ? '' : 'color: var(--status-critical)'"
+    >
+      {{ run.data.value.error }}
+    </p>
 
     <!-- Progress -->
     <div class="flex flex-wrap gap-4 text-sm" aria-label="Trials by status">
@@ -139,7 +146,13 @@ async function confirmCancel(): Promise<void> {
     <!-- Report -->
     <template v-if="report.data.value">
       <p v-if="report.data.value.partial" class="text-sm text-muted-foreground">
-        Results so far — the report updates as trials finish{{ inProgress ? '' : ' (the run did not complete)' }}.
+        Results so far — the report updates as trials finish{{
+          inProgress
+            ? ''
+            : run.data.value.status === 'budget_exceeded'
+              ? ' (the run stopped at its cost cap)'
+              : ' (the run did not complete)'
+        }}.
       </p>
 
       <Card v-for="c in report.data.value.comparisons" :key="c.candidate">

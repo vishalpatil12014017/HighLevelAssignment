@@ -109,8 +109,11 @@ export function useCreateTask() {
 export function useStartRun() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (experimentId: string) =>
-      api<{ id: string; status: string; trials: number }>(`/experiments/${experimentId}/runs`, { method: 'POST' }),
+    mutationFn: ({ experimentId, maxCostUsd }: { experimentId: string; maxCostUsd?: number }) =>
+      api<{ id: string; status: string; trials: number }>(`/experiments/${experimentId}/runs`, {
+        method: 'POST',
+        body: JSON.stringify(maxCostUsd === undefined ? {} : { maxCostUsd }),
+      }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: keys.experiments });
       void client.invalidateQueries({ queryKey: ['experiment'] });

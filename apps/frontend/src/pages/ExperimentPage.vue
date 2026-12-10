@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Play } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useExperiment, useStartRun, useSuite } from '@/api/queries';
 import ConfigDot from '@/components/ConfigDot.vue';
@@ -8,8 +8,11 @@ import ProblemsAlert from '@/components/ProblemsAlert.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { parseCapInput } from '@/lib/form';
 import { dateTime, duration } from '@/lib/format';
 
 const props = defineProps<{ id: string }>();
@@ -18,9 +21,12 @@ const experiment = useExperiment(() => props.id);
 const suite = useSuite(() => experiment.data.value?.suite.slug);
 const startRun = useStartRun();
 const e = computed(() => experiment.data.value);
+const capText = ref('');
+const cap = computed(() => parseCapInput(capText.value));
 
 async function run(): Promise<void> {
-  const started = await startRun.mutateAsync(props.id);
+  if (!cap.value.ok) return;
+  const started = await startRun.mutateAsync({ experimentId: props.id, maxCostUsd: cap.value.maxCostUsd });
   await router.push({ name: 'run', params: { id: started.id } });
 }
 
@@ -40,8 +46,34 @@ function runDuration(r: { startedAt: string | null; finishedAt: string | null })
         <h1 class="text-2xl font-semibold">{{ e.name }}</h1>
         <p class="max-w-3xl text-sm text-muted-foreground">{{ e.description }}</p>
       </div>
-      <Button :disabled="startRun.isPending.value" @click="run"><Play /> Run experiment</Button>
+      <form class="flex flex-wrap items-end gap-2" @submit.prevent="run">
+        <div class="space-y-1">
+          <Label for="cap">Cost cap, USD (optional)</Label>
+          <Input
+            id="cap"
+            v-model="capText"
+            class="w-32"
+            inputmode="decimal"
+            placeholder="No cap"
+            :aria-invalid="!cap.ok"
+            aria-describedby="cap-help"
+          />
+        </div>
+        <Button type="submit" :disabled="startRun.isPending.value || !cap.ok"><Play /> Run experiment</Button>
+      </form>
     </div>
+    <p
+      id="cap-help"
+      class="text-xs"
+      :class="cap.ok ? 'text-muted-foreground' : ''"
+      :style="cap.ok ? '' : 'color: var(--status-critical)'"
+    >
+      {{
+        cap.ok
+          ? 'With a cap, no new trial starts once the spend (agent + judge) reaches it; trials already running finish, so the run can end slightly above it.'
+          : cap.message
+      }}
+    </p>
     <ProblemsAlert :error="startRun.error.value" />
 
     <div class="grid gap-4 md:grid-cols-2">

@@ -72,14 +72,15 @@ Experiment ─< ExperimentConfig >─────────────┘   (
 
 1. **Start.** `POST /api/experiments/:id/runs`. A pre-flight check refuses runs that would fail
    anyway (a missing key, skill or Hermes) before anything is queued. Only one run at a time
-   (D29).
+   (D29). An optional body `{ "maxCostUsd": … }` sets a cost cap for the run (D71).
 2. **Snapshot.** Tasks, configurations, judge and each model's price are frozen into the run.
 3. **Prepare Hermes.** Stop any leftover gateway, remove leftover profiles, and install optional
    provider packages once, so parallel trials never race to install them (D12, D28).
 4. **Plan lanes.** With profile scope `trial`, every trial is its own lane; with `sequence`
    (memory experiments), one lane per configuration and repetition runs the suite's tasks in
    order in one profile (D30). Lanes are interleaved so a cancelled run still compares fairly.
-5. **Run trials**, up to 3 at a time (`RUNNER_CONCURRENCY`). For each trial:
+5. **Run trials**, up to 3 at a time (`RUNNER_CONCURRENCY`). With a cost cap, a trial starts
+   only while the run's spend is below it; then the run ends `budget_exceeded` (D71). For each trial:
    - write its Hermes profile (model, tools, skills, memory, a time budget, and only its own API
      key) and its workspace with the task's files (D7, D31);
    - start `hermes chat --query-file <prompt> --provider … -m … --format stream-json` in its own

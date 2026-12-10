@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/vue-query';
 import { ref, toValue, watchEffect, type MaybeRefOrGetter } from 'vue';
 import { keys } from '@/api/queries';
 
-const FINISHED = new Set(['completed', 'failed', 'cancelled', 'not_found']);
+const FINISHED = new Set(['completed', 'failed', 'cancelled', 'budget_exceeded', 'not_found']);
 /** Run-level refetches are batched; a busy run sends many events per second. */
 const RUN_REFRESH_MS = 750;
 

@@ -80,6 +80,12 @@ limit says what it means, what is done about it now, and what would fix it. Deci
   - When OpenRouter publishes no cache price, the input price is used, which can only overstate.
   - Haiku 5.5's cache-read price is assumed (0.1 × the input price).
 
+- **The cost cap is soft** (D71). It is checked before each trial starts, never during one, so
+  a run can end above its cap by less than `RUNNER_CONCURRENCY` × the largest trial's cost. It
+  sees only costs the runner can compute: a trial that crashes or times out has no usage
+  report, so its spend counts as $0 even though the provider may bill it. A run with a cap is
+  refused when a configuration or the judge has no known price.
+
 ## 3. Running it
 
 - **One run at a time**, with up to 3 trials in parallel (`RUNNER_CONCURRENCY`), because all

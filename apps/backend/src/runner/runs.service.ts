@@ -1,7 +1,13 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { RunSnapshotSchema, TRIAL_STATUSES, type RunSnapshot, type TrialStatus } from '@evals/shared';
+import {
+  RunSnapshotSchema,
+  TRIAL_STATUSES,
+  type RunSnapshot,
+  type StartRunInput,
+  type TrialStatus,
+} from '@evals/shared';
 import { z } from 'zod';
 import { AppConfig } from '../config/app-config.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -20,7 +26,7 @@ export class RunsService {
     private readonly models: ModelListService,
   ) {}
 
-  async startRun(experimentId: string) {
+  async startRun(experimentId: string, options: StartRunInput = {}) {
     if (this.scheduler.activeRunId) {
       throw new ConflictException('Another run is in progress. Wait for it to finish or cancel it.');
     }
@@ -77,6 +83,7 @@ export class RunsService {
         settings: c.settings,
         price: configPrices[i],
       })),
+      budget: options.maxCostUsd === undefined ? undefined : { maxCostUsd: options.maxCostUsd },
     });
     if (!parsed.success) {
       throw new BadRequestException({
@@ -168,6 +175,7 @@ export class RunsService {
       ...rest,
       counts,
       totalCostUsd,
+      budget: snapshot.budget ?? null,
       trials: trials.map((t) => ({
         ...t,
         error: withHomeAsTilde(t.error),
@@ -240,6 +248,18 @@ export function preflight(snapshot: RunSnapshot, config: AppConfig): string[] {
   }
   if (snapshot.tasks.some((t) => t.scorers.some((s) => s.type === 'llm_judge'))) {
     needKey(snapshot.experiment.judge.provider, 'Judge');
+  }
+  // A cap that cannot see a model's spend would count it as $0 and never stop (D71).
+  if (snapshot.budget) {
+    for (const c of snapshot.configs) {
+      if (!c.price) {
+        problems.add(`Config ${c.label} (${c.model}): no known price, so the cost cap cannot be enforced`);
+      }
+    }
+    const judged = snapshot.tasks.some((t) => t.scorers.some((s) => s.type === 'llm_judge'));
+    if (judged && !snapshot.experiment.judge.price) {
+      problems.add(`Judge (${snapshot.experiment.judge.model}): no known price, so the cost cap cannot be enforced`);
+    }
   }
   if (!existsSync(config.runner.hermesBin)) {
     problems.add(`Hermes not found at ${config.runner.hermesBin} (set HERMES_BIN)`);

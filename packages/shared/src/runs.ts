@@ -12,7 +12,8 @@ export const TRIAL_STATUSES = [
   'invalid',
   'cancelled',
 ] as const;
-export const RUN_STATUSES = ['queued', 'running', 'completed', 'failed', 'cancelled'] as const;
+/** `budget_exceeded`: the run's cost cap was reached, so some trials were never started. */
+export const RUN_STATUSES = ['queued', 'running', 'completed', 'failed', 'cancelled', 'budget_exceeded'] as const;
 export const PROFILE_SCOPES = ['trial', 'sequence'] as const;
 export type TrialStatus = (typeof TRIAL_STATUSES)[number];
 export type RunStatus = (typeof RUN_STATUSES)[number];
@@ -66,6 +67,18 @@ export const SnapshotConfigSchema = z.object({
   price: ModelPriceSchema.nullable().optional(),
 });
 
+/** A spending limit in US dollars: positive and finite. */
+const Usd = z.number().positive().finite();
+
+/** Optional limits for one run (D71). */
+export const RunBudgetSchema = z.strictObject({
+  /** Once agent + judge spend reaches this, no new trial starts; trials already running finish. */
+  maxCostUsd: Usd,
+});
+
+/** Body of POST /api/experiments/:id/runs. Empty means no cap. */
+export const StartRunSchema = z.strictObject({ maxCostUsd: Usd.optional() });
+
 /** Everything a run needs, frozen when the run starts (D17). */
 export const RunSnapshotSchema = z.object({
   experiment: z.object({
@@ -77,6 +90,8 @@ export const RunSnapshotSchema = z.object({
   }),
   tasks: z.array(SnapshotTaskSchema).min(1),
   configs: z.array(SnapshotConfigSchema).min(1),
+  /** Missing in runs without a cap, including every run from before caps existed. */
+  budget: RunBudgetSchema.optional(),
 });
 
 export type FixtureFile = z.output<typeof FixtureFileSchema>;
@@ -85,3 +100,5 @@ export type AgentSettings = z.output<typeof AgentSettingsSchema>;
 export type SnapshotTask = z.output<typeof SnapshotTaskSchema>;
 export type SnapshotConfig = z.output<typeof SnapshotConfigSchema>;
 export type RunSnapshot = z.output<typeof RunSnapshotSchema>;
+export type RunBudget = z.output<typeof RunBudgetSchema>;
+export type StartRunInput = z.input<typeof StartRunSchema>;

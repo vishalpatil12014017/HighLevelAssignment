@@ -36,6 +36,7 @@ export const STATUS: Record<string, StatusLook> = {
   invalid: { label: 'Invalid', icon: ShieldX, color: 'var(--status-serious)' },
   cancelled: { label: 'Cancelled', icon: Ban, color: muted },
   completed: { label: 'Completed', icon: CircleCheck, color: 'var(--status-good)' },
+  budget_exceeded: { label: 'Cost cap reached', icon: Ban, color: 'var(--status-warning)' },
 };
 
 export function statusLook(status: string): StatusLook {

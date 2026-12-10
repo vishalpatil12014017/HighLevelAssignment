@@ -85,7 +85,7 @@ export interface Comparison {
 export interface RunReport {
   runId: string;
   runStatus: string;
-  /** True while the run is unfinished, or when it was cancelled or failed. */
+  /** True while the run is unfinished, or when it was cancelled, failed or stopped at its cost cap. */
   partial: boolean;
   method: ReportMethod;
   configs: ConfigSummary[];

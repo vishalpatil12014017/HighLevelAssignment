@@ -1,4 +1,17 @@
-import { Controller, Get, HttpCode, type MessageEvent, Param, Post, Query, Sse } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  type MessageEvent,
+  Param,
+  Post,
+  Query,
+  Sse,
+} from '@nestjs/common';
+import { StartRunSchema } from '@evals/shared';
+import { z } from 'zod';
 import { defer, interval, map, merge, of, switchMap, takeWhile, type Observable } from 'rxjs';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ReportService } from '../stats/report.service.js';
@@ -46,11 +59,18 @@ export class RunsController {
     return this.reports.forRun(id);
   }
 
-  /** Starts a run of an experiment. Returns immediately; poll GET /runs/:id for progress. */
+  /**
+   * Starts a run of an experiment. Returns immediately; poll GET /runs/:id for progress.
+   * Body (optional): { maxCostUsd?: number }, a cost cap for this run (D71).
+   */
   @Post('experiments/:id/runs')
   @HttpCode(202)
-  start(@Param('id') id: string) {
-    return this.runs.startRun(id);
+  start(@Param('id') id: string, @Body() body: unknown) {
+    const parsed = StartRunSchema.safeParse(body ?? {});
+    if (!parsed.success) {
+      throw new BadRequestException({ message: 'Invalid run options', problems: [z.prettifyError(parsed.error)] });
+    }
+    return this.runs.startRun(id, parsed.data);
   }
 
   @Get('runs')
