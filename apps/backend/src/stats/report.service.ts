@@ -1,7 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { RunSnapshotSchema, type RunReport } from '@evals/shared';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { buildReport } from './report.js';
+import { warmPairStats } from './pair-stats.js';
+import { buildReport, pairInputs, type ReportTrial } from './report.js';
 
 @Injectable()
 export class ReportService {
@@ -27,12 +28,14 @@ export class ReportService {
     });
     if (!run) throw new NotFoundException(`Run ${runId} not found`);
     const snapshot = RunSnapshotSchema.parse(run.snapshot);
-    return buildReport(
-      run.id,
-      run.status,
-      snapshot,
-      run.trials.map(({ scores, ...t }) => ({ ...t, scorerError: scores.some((s) => isScorerError(s.details)) })),
-    );
+    const trials: ReportTrial[] = run.trials.map(({ scores, ...t }) => ({
+      ...t,
+      scorerError: scores.some((s) => isScorerError(s.details)),
+    }));
+    // The pair statistics are the slow part: computed first, a pair at a time, without holding
+    // the event loop; buildReport then finds them cached.
+    await warmPairStats(pairInputs(snapshot, trials));
+    return buildReport(run.id, run.status, snapshot, trials);
   }
 }
 

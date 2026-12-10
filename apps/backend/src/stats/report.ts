@@ -11,30 +11,26 @@ import {
   type TrialStatus,
 } from '@evals/shared';
 import {
-  bootstrapMeanCi,
-  holmAdjust,
-  mean,
-  median,
-  minimumDetectableDiff,
-  pairedPermutationTest,
-  wilsonInterval,
-} from './stats.js';
+  BOOTSTRAP_RESAMPLES,
+  CONFIDENCE,
+  passStats,
+  scoreCi,
+  SEED,
+  type PairInput,
+  type PassStats,
+} from './pair-stats.js';
+import { holmAdjust, mean, median, minimumDetectableDiff, wilsonInterval } from './stats.js';
 
-export const CONFIDENCE = 0.95;
-export const BOOTSTRAP_RESAMPLES = 10_000;
-export const SEED = 42;
+export { BOOTSTRAP_RESAMPLES, CONFIDENCE, SEED } from './pair-stats.js';
 export const ALPHA = 0.05;
-
 /**
- * Fewest *differing* tasks with which the exact test can give p < 0.05 even when multiplied by
- * `m` (Holm's first, strictest step). Tied tasks carry no information, and d differing tasks give
- * at best p = 2/2^d: 6 tasks for one comparison (2/64), 7 for three (3 × 2/128).
+ * With fewer *differing* tasks than this, the exact test can never reach p < 0.05
+ * (tied tasks carry no information; 5 differing tasks give at best 2/2^5 = 0.0625).
+ * Holm's correction never lowers a p-value, so this stays a hard floor for every comparison;
+ * it does not rise with the number of comparisons, because a pair can be Holm's last step,
+ * where p is not multiplied at all.
  */
-export function minTasksForSignificance(m: number): number {
-  let d = 1;
-  while ((Math.max(m, 1) * 2) / 2 ** d >= ALPHA) d++;
-  return d;
-}
+const MIN_TASKS_FOR_SIGNIFICANCE = 6;
 
 export const METHOD: ReportMethod = {
   unit: 'task',
@@ -77,20 +73,12 @@ export function buildReport(runId: string, runStatus: string, snapshot: RunSnaps
     ),
   );
 
-  // Per task × config: pass rate and mean score over counted repetitions.
-  const cell = (taskId: string, configId: string) => {
-    const counted = trials.filter((t) => t.taskId === taskId && t.agentConfigId === configId && counts(t));
-    return {
-      counted: counted.length,
-      passRate: mean(counted.map((t) => (t.status === 'passed' ? 1 : 0))),
-      score: mean(counted.map((t) => t.score ?? 0)),
-    };
-  };
+  const cells = cellsOf(snapshot, trials);
 
   const tasks: TaskRow[] = snapshot.tasks.map((task) => {
     const byConfig: TaskRow['byConfig'] = {};
     for (const c of snapshot.configs) {
-      const { passRate, counted } = cell(task.id, c.id);
+      const { passRate, counted } = cells.get(task.id)!.get(c.id)!;
       byConfig[c.label] = { passRate, counted };
     }
     const rates = Object.values(byConfig)
@@ -122,21 +110,9 @@ export function buildReport(runId: string, runStatus: string, snapshot: RunSnaps
     byDifficulty.push({ difficulty: label, tasks: ids.size, byConfig });
   }
 
-  // Every pair, baseline pairs first (A-B, A-C, ..., then B-C, ...). Measured first, then Holm's
-  // correction over the ones that were tested, then verdicts from the adjusted p-values.
-  const cells = new Map(
-    snapshot.tasks.flatMap((task) => snapshot.configs.map((c) => [`${task.id}|${c.id}`, cell(task.id, c.id)] as const)),
-  );
-  const measured = snapshot.configs.flatMap((baseline, i) =>
-    snapshot.configs.slice(i + 1).map((candidate) => {
-      const pairs = snapshot.tasks
-        .map((task) => ({ a: cells.get(`${task.id}|${baseline.id}`)!, b: cells.get(`${task.id}|${candidate.id}`)! }))
-        .filter(({ a, b }) => a.passRate !== null && b.passRate !== null);
-      const diffs = pairs.map(({ a, b }) => (b.passRate as number) - (a.passRate as number));
-      const scoreDiffs = pairs.map(({ a, b }) => (b.score as number) - (a.score as number));
-      return measure(baseline.label, candidate.label, diffs, scoreDiffs);
-    }),
-  );
+  // Every pair, baseline pairs first. Measured first, then Holm's correction over the ones that
+  // were tested, then verdicts from the adjusted p-values.
+  const measured = pairsOf(snapshot, cells).map(measure);
   const adjusted = holmAdjust(measured.map((m) => (m.tested ? m.pValue : null)));
   const testedComparisons = measured.filter((m) => m.tested).length;
   const comparisons = measured.map((m, i) => decide(m, adjusted[i] ?? null, testedComparisons));
@@ -152,6 +128,59 @@ export function buildReport(runId: string, runStatus: string, snapshot: RunSnaps
     tasks,
     byDifficulty,
   };
+}
+
+type Cell = { counted: number; passRate: number | null; score: number | null };
+
+/** Per task × config: pass rate and mean score over counted repetitions. */
+function cellsOf(snapshot: RunSnapshot, trials: ReportTrial[]): Map<string, Map<string, Cell>> {
+  const byTask = new Map(snapshot.tasks.map((t) => [t.id, new Map<string, ReportTrial[]>()]));
+  for (const t of trials) {
+    if (!counts(t)) continue;
+    const byConfig = byTask.get(t.taskId);
+    if (!byConfig) continue;
+    const list = byConfig.get(t.agentConfigId);
+    if (list) list.push(t);
+    else byConfig.set(t.agentConfigId, [t]);
+  }
+  return new Map(
+    snapshot.tasks.map((task) => [
+      task.id,
+      new Map(
+        snapshot.configs.map((c) => {
+          const counted = byTask.get(task.id)!.get(c.id) ?? [];
+          const cell: Cell = {
+            counted: counted.length,
+            passRate: mean(counted.map((t) => (t.status === 'passed' ? 1 : 0))),
+            score: mean(counted.map((t) => t.score ?? 0)),
+          };
+          return [c.id, cell];
+        }),
+      ),
+    ]),
+  );
+}
+
+/** Every pair of configs, baseline pairs first (A-B, A-C, ..., then B-C, ...), over the tasks both ran. */
+function pairsOf(snapshot: RunSnapshot, cells: Map<string, Map<string, Cell>>): PairInput[] {
+  return snapshot.configs.flatMap((baseline, i) =>
+    snapshot.configs.slice(i + 1).map((candidate) => {
+      const pairs = snapshot.tasks
+        .map((task) => ({ a: cells.get(task.id)!.get(baseline.id)!, b: cells.get(task.id)!.get(candidate.id)! }))
+        .filter(({ a, b }) => a.passRate !== null && b.passRate !== null);
+      return {
+        baseline: baseline.label,
+        candidate: candidate.label,
+        diffs: pairs.map(({ a, b }) => (b.passRate as number) - (a.passRate as number)),
+        scoreDiffs: pairs.map(({ a, b }) => (b.score as number) - (a.score as number)),
+      };
+    }),
+  );
+}
+
+/** The pairs a report of this run compares, for warming their statistics before buildReport. */
+export function pairInputs(snapshot: RunSnapshot, trials: ReportTrial[]): PairInput[] {
+  return pairsOf(snapshot, cellsOf(snapshot, trials));
 }
 
 function summarizeConfig(config: RunSnapshot['configs'][number], trials: ReportTrial[]): ConfigSummary {
@@ -194,71 +223,20 @@ function summarizeConfig(config: RunSnapshot['configs'][number], trials: ReportT
   };
 }
 
-interface Measured {
-  baseline: string;
-  candidate: string;
-  diffs: number[];
-  scoreDiffs: number[];
-  ci: Interval | null;
+interface Measured extends PairInput, PassStats {
   scoreCi: Interval | null;
-  pValue: number | null;
   /** Gets a p-value in Holm's family and a verdict: at least 2 paired tasks. */
   tested: boolean;
 }
 
-type PairStats = Pick<Measured, 'ci' | 'scoreCi' | 'pValue'>;
-
-const BOOTSTRAP = { resamples: BOOTSTRAP_RESAMPLES, confidence: CONFIDENCE, seed: SEED };
-
-/**
- * The resampling is the slow part (about 15 ms a pair with 30 tasks, and n configs make
- * n(n-1)/2 pairs). Its results depend only on the differences, with a fixed seed, so they are
- * kept by value: a finished run's report is computed once, and while a run is going only the
- * pairs whose tasks changed are recomputed. Same input, same numbers, cached or not.
- */
-const STATS_CACHE_SIZE = 2_000;
-const statsCache = new Map<string, PairStats>();
-let computedPairs = 0;
-
-function pairStats(diffs: number[], scoreDiffs: number[]): PairStats {
-  const key = `${diffs.join(',')}|${scoreDiffs.join(',')}`;
-  const hit = statsCache.get(key);
-  if (hit) {
-    statsCache.delete(key); // re-inserted below as the most recently used
-    statsCache.set(key, hit);
-    return hit;
-  }
-  computedPairs++;
-  const stats = {
-    ci: bootstrapMeanCi(diffs, BOOTSTRAP),
-    scoreCi: bootstrapMeanCi(scoreDiffs, BOOTSTRAP),
-    pValue: pairedPermutationTest(diffs, { seed: SEED }),
-  };
-  statsCache.set(key, stats);
-  if (statsCache.size > STATS_CACHE_SIZE) statsCache.delete(statsCache.keys().next().value!);
-  return stats;
-}
-
-/** For tests: how many pairs were computed (not taken from the cache) since the last clear. */
-export const pairStatsCache = {
-  computed: () => computedPairs,
-  clear: () => {
-    statsCache.clear();
-    computedPairs = 0;
-  },
-};
-
-function measure(baseline: string, candidate: string, diffs: number[], scoreDiffs: number[]): Measured {
-  const { ci, scoreCi, pValue } = pairStats(diffs, scoreDiffs);
+function measure(pair: PairInput): Measured {
+  const { ci, pValue } = passStats(pair.diffs);
   return {
-    baseline,
-    candidate,
-    diffs,
-    scoreDiffs,
+    ...pair,
     ci,
-    scoreCi,
     pValue,
-    tested: diffs.length >= 2 && ci !== null && pValue !== null,
+    scoreCi: scoreCi(pair.scoreDiffs),
+    tested: pair.diffs.length >= 2 && ci !== null && pValue !== null,
   };
 }
 
@@ -274,12 +252,9 @@ function decide(m: Measured, pValueAdjusted: number | null, tested: number): Com
   const mde = minimumDetectableDiff(diffs);
 
   const differing = diffs.filter((d) => d !== 0).length;
-  const needed = minTasksForSignificance(tested);
-  if (diffs.length > 0 && differing < needed) {
+  if (diffs.length > 0 && differing < MIN_TASKS_FOR_SIGNIFICANCE) {
     notes.push(
-      tested > 1
-        ? `Only ${differing} of ${diffs.length} tasks differ between the configs: corrected for ${tested} comparisons, the test needs at least ${needed} differing tasks to reach p < 0.05.`
-        : `Only ${differing} of ${diffs.length} tasks differ between the configs: the test cannot reach p < 0.05 with fewer than ${needed} differing tasks.`,
+      `Only ${differing} of ${diffs.length} tasks differ between the configs: the test cannot reach p < 0.05 with fewer than ${MIN_TASKS_FOR_SIGNIFICANCE} differing tasks.`,
     );
   }
   if (diffs.length >= 2 && mde === null) {
@@ -287,7 +262,9 @@ function decide(m: Measured, pValueAdjusted: number | null, tested: number): Com
   }
   if (mde !== null) {
     notes.push(
-      `With ${diffs.length} tasks, differences smaller than about ${Math.round(mde * 100)} percentage points are unlikely to be detected.`,
+      `With ${diffs.length} tasks, differences smaller than about ${Math.round(mde * 100)} percentage points are unlikely to be detected${
+        tested > 1 ? ` (before the correction for ${tested} comparisons, which raises this)` : ''
+      }.`,
     );
   }
 
@@ -297,7 +274,7 @@ function decide(m: Measured, pValueAdjusted: number | null, tested: number): Com
     const uncorrected = verdictOf(ci, pValue);
     if (uncorrected !== verdict) {
       notes.push(
-        `Without the correction for ${tested} comparisons this would be "${uncorrected.replaceAll('_', ' ')}" (p = ${pValue.toFixed(3)}, ${pValueAdjusted.toFixed(3)} after Holm's correction).`,
+        `Without the correction for ${tested} comparisons this would be "${uncorrected.replaceAll('_', ' ')}" (p = ${pValue.toFixed(3)} for this pair alone, adjusted p = ${pValueAdjusted.toFixed(3)}).`,
       );
     }
   }
@@ -307,11 +284,12 @@ function decide(m: Measured, pValueAdjusted: number | null, tested: number): Com
     candidate: m.candidate,
     pairedTasks: diffs.length,
     passRateDiff: mean(diffs),
-    passRateDiffCi: ci,
+    // Copies: the cached intervals are shared between reports.
+    passRateDiffCi: ci && { ...ci },
     pValue,
     pValueAdjusted: m.tested ? pValueAdjusted : null,
     scoreDiff: mean(m.scoreDiffs),
-    scoreDiffCi: m.scoreCi,
+    scoreDiffCi: m.scoreCi && { ...m.scoreCi },
     tasksBetter: diffs.filter((d) => d > 0).length,
     tasksWorse: diffs.filter((d) => d < 0).length,
     tasksTied: diffs.filter((d) => d === 0).length,

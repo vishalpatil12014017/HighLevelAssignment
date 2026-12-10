@@ -498,12 +498,24 @@ Each entry records what we chose, why, and what we rejected.
   them all. If only the baseline comparisons mattered, a family of n - 1 would be less strict.
 - **Intervals are not adjusted:** they stay per-pair 95%; the verdict's significance comes from
   the adjusted p.
-- **Small task sets:** the exact test's smallest p is 2/2^d with d differing tasks, so with three
-  comparisons 7 differing tasks are needed instead of 6; the report says so.
-- **Speed:** the resampling costs about 15 ms per pair with 30 tasks. Results are cached by the
-  per-task differences (2,000 pairs), so a finished run's report is computed once and a live run
-  recomputes only the pairs whose tasks changed. The first report of a very large run is still
-  slow: 26 configs and 30 tasks take about 5 s.
+- **Small task sets:** the exact test's smallest p is 2/2^d with d differing tasks, so 6 differing
+  tasks remain the floor for p < 0.05. The correction does not raise that floor for every pair:
+  a pair can be Holm's last step, where p is not multiplied.
+- **Speed:** comparing all pairs costs n(n-1)/2 resamplings of about 15 ms each with 30 tasks:
+  measured 0.09 s for 3 configs, 0.2 s for 5, and 6 s for 26 (325 pairs), against about 0.5 s
+  for 26 when only the baseline pairs were compared. Two measures keep this from stalling the
+  server:
+  - **Cache by value:** the statistics depend only on the per-task differences (fixed seed), so
+    pass-rate statistics are cached by the pass-rate differences and score intervals by the score
+    differences (2,000 entries each, least recently used dropped). Reopening a report takes
+    milliseconds; a refresh during a live run recomputes only the pairs whose tasks changed.
+  - **Yield between pairs:** the report endpoint computes the missing pairs one at a time and
+    lets other requests and the live stream run in between, so the longest pause is one pair's
+    computation (tens of milliseconds), not the whole report.
+  - Still costly: a large live run where every configuration finishes trials between two
+    refreshes recomputes everything (26 configs: about 3 s of work, spread out).
+- **Method text changed for every run:** `verdictRule` now says "Holm-adjusted p"; with two
+  configs the adjusted p equals the raw one, so verdicts are unchanged.
 
 ## Assumptions
 - A1. The reviewer has an API key for at least one supported provider, or a local

@@ -17,13 +17,17 @@ defineProps<{
 
 <template>
   <Table>
+    <caption class="mt-2 caption-bottom text-left text-xs text-muted-foreground">
+      Differences are the first configuration of the pair minus the second. A pair needs at least 2 tasks run by both to
+      be tested.
+    </caption>
     <TableHeader>
       <TableRow>
         <TableHead>Pair</TableHead>
         <TableHead class="text-right">Pass rate difference</TableHead>
         <TableHead class="text-right">95% CI</TableHead>
         <TableHead class="text-right">p alone</TableHead>
-        <TableHead class="text-right">p corrected ({{ tested }})</TableHead>
+        <TableHead class="text-right">Holm-adjusted p (over {{ tested }})</TableHead>
         <TableHead class="text-right">Tasks better / worse / tied</TableHead>
         <TableHead>Verdict</TableHead>
       </TableRow>
@@ -43,9 +47,11 @@ defineProps<{
         </TableCell>
         <TableCell class="text-right tabular-nums">{{ points(c.passRateDiff) }}</TableCell>
         <TableCell class="text-right tabular-nums">{{
-          c.passRateDiffCi ? `${points(c.passRateDiffCi.low)} to ${points(c.passRateDiffCi.high)}` : '—'
+          c.passRateDiffCi && c.pairedTasks >= 2
+            ? `${points(c.passRateDiffCi.low)} to ${points(c.passRateDiffCi.high)}`
+            : '—'
         }}</TableCell>
-        <TableCell class="text-right tabular-nums">{{ pValue(c.pValue) }}</TableCell>
+        <TableCell class="text-right tabular-nums">{{ c.pairedTasks < 2 ? '—' : pValue(c.pValue) }}</TableCell>
         <TableCell class="text-right tabular-nums font-medium">{{ pValue(c.pValueAdjusted) }}</TableCell>
         <TableCell class="text-right tabular-nums"
           >{{ c.tasksBetter }} / {{ c.tasksWorse }} / {{ c.tasksTied }}</TableCell

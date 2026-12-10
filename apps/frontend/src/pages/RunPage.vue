@@ -191,9 +191,18 @@ async function confirmCancel(): Promise<void> {
         <CardHeader>
           <CardTitle>All pairs</CardTitle>
           <CardDescription>
-            Every configuration against every other, not only against the baseline. With
-            {{ report.data.value.testedComparisons }} comparisons some would look significant by chance, so p-values are
-            corrected (Holm) and the verdicts use the corrected value; the intervals are per pair.
+            Every configuration against every other, not only against the baseline.
+            <template v-if="report.data.value.testedComparisons > 1">
+              With {{ report.data.value.testedComparisons }} comparisons some would look significant by chance, so
+              p-values are corrected (Holm) and the verdicts use the corrected value; the intervals are per pair.
+            </template>
+            <template v-else>
+              Only {{ report.data.value.testedComparisons === 1 ? 'one comparison has' : 'no comparison has' }} enough
+              tasks to be tested so far, so there is nothing to correct for.
+            </template>
+            <template v-if="report.data.value.partial">
+              While the run is incomplete the corrected p-values can still change as more pairs are tested.
+            </template>
           </CardDescription>
         </CardHeader>
         <CardContent>

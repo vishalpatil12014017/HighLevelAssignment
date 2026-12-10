@@ -14,7 +14,8 @@
    separately, plus trials with no known price), median latency, counts per status.
 3. **Per task × config:** pass rate over that task's repetitions. Tasks where the configs differ
    are flagged — the first place to look.
-4. **Compare each config with the baseline (config A), paired by task:**
+4. **Compare each pair of configs, paired by task** (each with the baseline A first, then the
+   other pairs, D70):
    - for every task both configs ran, `d = pass rate(B) − pass rate(A)`;
    - **effect size** = mean of `d`, with a **95% bootstrap CI** (10,000 resamples of tasks, seed 42);
    - **p-value** from a **paired sign-flip permutation test** on the `d` values (exact for up to
@@ -27,8 +28,9 @@
    and the p-value in the verdict is Holm-adjusted over all tested pairs (`pValueAdjusted`;
    `pValue` is the pair alone). With two configs the two are equal.
 6. **Power note:** the smallest difference this task set would likely detect (80% power, 5% level,
-   from the observed spread of `d`), and a warning when there are fewer than 6 paired tasks
-   (the exact test then cannot reach p < 0.05).
+   from the observed spread of `d`), and a warning when fewer than 6 tasks *differ* between the
+   configs (the exact test then cannot reach p < 0.05). With several comparisons the detectable
+   difference is stated before the correction, and the note says the correction raises it.
 
 ## Why these choices
 - **Task is the unit, not the trial.** Repetitions of one task are not independent evidence about

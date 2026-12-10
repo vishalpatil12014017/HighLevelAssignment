@@ -50,10 +50,12 @@ limit says what it means, what is done about it now, and what would fix it. Deci
   only large differences on many tasks are called.
   - *Fix:* if only "vs baseline" matters, correct over those n - 1 comparisons only.
 
-- **A very large report is slow the first time.** 26 configurations and 30 tasks make 325
-  pairs, about 5 s of computation on the server the first time the report is opened (it is then
-  cached). Two to five configurations take well under 0.2 s.
-  - *Fix:* compute it in a worker thread, or store it when the run finishes.
+- **A very large report takes seconds of CPU.** 26 configurations and 30 tasks make 325 pairs:
+  about 6 s the first time the report is opened and about 3 s on a live refresh where every
+  configuration changed (measured; 3 configurations take 0.09 s, 5 take 0.2 s). The work is done a
+  pair at a time without blocking other requests (D70), and reopening a report is cached, but
+  the result takes that long to arrive. The cache is in memory, so a restart computes again.
+  - *Fix:* compute it in a worker thread, or store the report when the run finishes.
 
 - **How the benchmark tasks were selected biases them** (D65):
   - MATH: only problems with a numeric answer and no diagram, so fewer geometry and symbolic

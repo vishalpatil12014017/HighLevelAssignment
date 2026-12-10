@@ -45,7 +45,8 @@ describe('PairwiseTable', () => {
       },
     });
     expect(wrapper.findAll('tbody tr')).toHaveLength(3);
-    expect(wrapper.find('thead').text()).toContain('p corrected (3)');
+    expect(wrapper.find('thead').text()).toContain('Holm-adjusted p (over 3)');
+    expect(wrapper.find('caption').text()).toContain('first configuration of the pair minus the second');
     const cb = wrapper.find('[data-testid="pair-C-B"]').text();
     expect(cb).toContain('−100 pp');
     expect(cb).toContain('p = 0.031'); // alone
@@ -54,14 +55,15 @@ describe('PairwiseTable', () => {
     expect(cb).toContain('No significant difference');
   });
 
-  it('shows a dash for a pair that was not tested', () => {
+  it('shows dashes for a pair that was not tested, as the report sends it (1 paired task, p = 1)', () => {
     const wrapper = mount(PairwiseTable, {
       props: {
         comparisons: [
           comparison('A', 'B', {
-            pValue: null,
+            pairedTasks: 1,
+            pValue: 1,
             pValueAdjusted: null,
-            passRateDiffCi: null,
+            passRateDiffCi: { low: 1, high: 1 },
             verdict: 'insufficient_data',
           }),
         ],
