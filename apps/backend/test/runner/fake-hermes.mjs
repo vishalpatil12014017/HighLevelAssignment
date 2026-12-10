@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Test double for the Hermes CLI: prints scripted stream-json events.
 // The scenario is chosen by a "SCENARIO:<name>" marker in the prompt file.
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const args = process.argv.slice(2);
@@ -69,6 +69,22 @@ switch (scenario) {
   case 'hang':
     setInterval(() => {}, 1000);
     break;
+  case 'flaky': {
+    // Crashes on the first call for this trial, then behaves. The counter lives in the eval root
+    // (two levels above the profile), because the runner deletes the profile between attempts.
+    const home = process.env.HERMES_HOME;
+    const counter = path.join(home, '..', '..', `flaky-${path.basename(home)}.count`);
+    const calls = (existsSync(counter) ? Number(readFileSync(counter, 'utf8')) : 0) + 1;
+    writeFileSync(counter, String(calls));
+    if (calls === 1) {
+      emit({ type: 'text', text: 'partial output from the crashed attempt' });
+      process.stderr.write('connection reset by peer\n');
+      process.exit(1);
+    }
+    emit({ type: 'text', text: '391' });
+    result('391');
+    break;
+  }
   case 'inspect': {
     // Reports what the runner gave this process, so tests can check isolation.
     const home = process.env.HERMES_HOME;

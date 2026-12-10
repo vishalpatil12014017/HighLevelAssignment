@@ -117,6 +117,8 @@ export interface TrialDetail {
   runId: string;
   status: TrialStatus;
   repetition: number;
+  /** 1 + automatic retries after a crash. */
+  attempts: number;
   finalText: string | null;
   exitCode: number | null;
   error: string | null;

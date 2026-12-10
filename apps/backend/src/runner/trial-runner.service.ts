@@ -1,4 +1,5 @@
-import { rm } from 'node:fs/promises';
+import { rename, rm } from 'node:fs/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { Injectable, Logger } from '@nestjs/common';
 import type { ModelPrice, ScoreResult, TrialStatus, TrialVerdict } from '@evals/shared';
 import { AppConfig } from '../config/app-config.js';
@@ -58,8 +59,28 @@ export class TrialRunner {
       this.events.publish({ type: 'event', runId: job.runId, trialId: job.trialId, seq: current });
     };
 
+    const maxAttempts = 1 + this.config.runner.maxRetries;
+    let attempt = 1;
+    // A discarded attempt may still have been billed (a result with a non-zero exit carries token counts).
+    let discardedCostUsd = 0;
     try {
-      const execution = await this.executor.execute(job, store, signal);
+      let execution = await this.executor.execute(job, store, signal);
+      while (attempt < maxAttempts) {
+        const reason = retryReason(execution);
+        // An attempt that already reached the evaluation's own files is reported, never washed away by a retry.
+        if (reason === null || this.violationOf(job, execution)) break;
+        this.logger.warn(`Trial ${job.trialId} attempt ${attempt}/${maxAttempts} failed (${reason}); retrying`);
+        discardedCostUsd += this.agentCost(job, execution) ?? 0;
+        await this.discardAttempt(job, attempt);
+        seq = 0;
+        attempt += 1;
+        await this.prisma.trial.update({ where: { id: job.trialId }, data: { attempts: attempt } });
+        // Tells live viewers to reload: the failed attempt's events are gone.
+        this.events.publish({ type: 'trial', runId: job.runId, trialId: job.trialId, status: 'running' });
+        // Resolves early on cancel; execute() then sees the aborted signal and returns 'cancel'.
+        await sleep(backoffMs(this.config.runner.retryBaseMs, attempt - 1), undefined, { signal }).catch(() => {});
+        execution = await this.executor.execute(job, store, signal);
+      }
       if (execution.endedBy === 'cancel') {
         await this.finish(job, 'cancelled', 'Cancelled by user');
         return;
@@ -75,23 +96,56 @@ export class TrialRunner {
         },
         { judge },
       );
-      // The repository holds every task's expected answer; other profiles hold other trials' work;
-      // and this app's own API serves the task definitions to anything on this machine.
-      const violation = findIntegrityViolation(
-        execution.events,
-        [
-          ...new Set([REPO_ROOT, this.config.catalog.dir, this.config.runner.hermesRoot]),
-          ...appAddresses(this.config.port),
-        ],
-        [this.root.profileDir(job.profileName)],
-      );
-      await this.save(job, judge, execution, verdict, startedAt, violation);
+      const violation = this.violationOf(job, execution);
+      await this.save(job, judge, execution, verdict, startedAt, violation, discardedCostUsd);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(`Trial ${job.trialId} failed: ${message}`);
       await this.finish(job, 'error', `Runner error: ${message}`);
     } finally {
       await this.cleanup(job);
+    }
+  }
+
+  /**
+   * The repository holds every task's expected answer; other profiles hold other trials' work;
+   * and this app's own API serves the task definitions to anything on this machine.
+   */
+  private violationOf(job: TrialJob, execution: Execution): string | null {
+    return findIntegrityViolation(
+      execution.events,
+      [
+        ...new Set([REPO_ROOT, this.config.catalog.dir, this.config.runner.hermesRoot]),
+        ...appAddresses(this.config.port),
+      ],
+      [this.root.profileDir(job.profileName)],
+    );
+  }
+
+  private agentCost(job: TrialJob, execution: Execution): number | null {
+    const r = execution.result;
+    return costUsd(job.config.price ?? priceOf(job.config.provider, job.config.model), {
+      input: r?.tokens.input ?? 0,
+      output: r?.tokens.output ?? 0,
+      cacheRead: r?.tokens.cache_read ?? 0,
+      cacheWrite: r?.tokens.cache_write ?? 0,
+    });
+  }
+
+  /**
+   * Gives the next attempt a clean start: no events, workspace or per-trial profile from the failed one.
+   * With KEEP_TRIAL_FILES the failed attempt's files are set aside (renamed) for debugging instead.
+   * A shared `sequence` profile is left alone: it holds memory from earlier tasks in the lane.
+   */
+  private async discardAttempt(job: TrialJob, attempt: number): Promise<void> {
+    await this.prisma.trialEvent.deleteMany({ where: { trialId: job.trialId } });
+    const dirs = [this.executor.trialDir(job), ...(job.ownsProfile ? [this.root.profileDir(job.profileName)] : [])];
+    for (const dir of dirs) {
+      if (this.config.runner.keepTrialFiles) {
+        await rename(dir, `${dir}.attempt-${attempt}`).catch(() => {});
+      } else {
+        await rm(dir, { recursive: true, force: true });
+      }
     }
   }
 
@@ -102,6 +156,7 @@ export class TrialRunner {
     verdict: TrialVerdict,
     startedAt: Date,
     violation: string | null,
+    discardedCostUsd = 0,
   ): Promise<void> {
     const r = execution.result;
     const tokens = {
@@ -140,7 +195,7 @@ export class TrialRunner {
           outputTokens: tokens.output,
           cacheReadTokens: tokens.cacheRead,
           cacheWriteTokens: tokens.cacheWrite,
-          costUsd: costUsd(job.config.price ?? priceOf(job.config.provider, job.config.model), tokens),
+          costUsd: withDiscarded(this.agentCost(job, execution), discardedCostUsd),
           judgeCostUsd: judgeCost(verdict.results, judge),
           durationMs: r?.duration_ms ?? Date.now() - startedAt.getTime(),
           passed: status === 'passed',
@@ -179,6 +234,36 @@ export function trialStatus(execution: Execution, verdict: TrialVerdict, violati
   const r = execution.result;
   if (!r || r.exit_code !== 0) return /budget/i.test(r?.error ?? '') ? 'timeout' : 'error';
   return verdict.passed ? 'passed' : 'failed';
+}
+
+/** Errors that will fail the same way on every attempt: retrying only spends money and time. */
+const PERMANENT_ERROR =
+  /billing|credits?\b|quota|unauthori[sz]ed|forbidden|authentication|invalid[ _-]?(x-)?(api[ _-]?)?key|\b40[13]\b/i;
+
+/**
+ * Why this attempt is worth retrying, or null when it is not. Only transient failures are retried:
+ * a crash or an exit without a usable result. Never retried: a clean exit (the scorers decide, so a
+ * wrong answer stays `failed`), a timeout (a hang usually repeats and doubles the wall-clock), a cancel,
+ * the agent's own run budget, and permanent errors such as billing, quota or a bad key.
+ */
+export function retryReason(execution: Execution): string | null {
+  if (execution.endedBy !== 'exit') return null;
+  const r = execution.result;
+  if (r && r.exit_code === 0) return null;
+  const message = r?.error ?? execution.stderrTail;
+  if (/budget/i.test(r?.error ?? '') || PERMANENT_ERROR.test(message)) return null;
+  return r ? r.error || `exit code ${r.exit_code}` : `no result (exit code ${execution.exitCode ?? 'none'})`;
+}
+
+/** Exponential backoff with jitter: base, 2x base, 4x base ... capped at 30 s, each scaled by 0.5-1.0. */
+export function backoffMs(baseMs: number, retry: number, random: () => number = Math.random): number {
+  const ceiling = Math.min(baseMs * 2 ** (retry - 1), 30_000);
+  return Math.round(ceiling * (0.5 + random() / 2));
+}
+
+/** An unknown price stays unknown (null) rather than being shown as only the discarded attempts' cost. */
+function withDiscarded(cost: number | null, discarded: number): number | null {
+  return cost === null ? null : cost + discarded;
 }
 
 function trialError(execution: Execution): string {

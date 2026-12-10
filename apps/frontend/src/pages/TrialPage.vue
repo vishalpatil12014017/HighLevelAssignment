@@ -70,6 +70,7 @@ const pretty = (value: unknown): string => JSON.stringify(value, null, 2);
           >
           <span>Cost {{ usd(t.costUsd) }} agent + {{ usd(t.judgeCostUsd) }} judge</span>
           <span v-if="t.exitCode !== null">Exit code {{ t.exitCode }}</span>
+          <span v-if="t.attempts > 1">Attempts {{ t.attempts }} (earlier attempts crashed and were retried)</span>
         </div>
       </CardContent>
     </Card>

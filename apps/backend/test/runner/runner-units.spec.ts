@@ -1,10 +1,10 @@
 import type { RunSnapshot, SnapshotConfig } from '@evals/shared';
 import { describe, expect, it } from 'vitest';
 import { costUsd, priceOf } from '../../src/providers/pricing.js';
-import { judgeCost } from '../../src/runner/trial-runner.service.js';
+import { backoffMs, judgeCost, retryReason } from '../../src/runner/trial-runner.service.js';
 import { parseEventLine } from '../../src/runner/hermes/hermes-events.js';
 import { profileConfig } from '../../src/runner/hermes/hermes-profile.js';
-import { chatArgs } from '../../src/runner/trial-executor.js';
+import { chatArgs, type Execution } from '../../src/runner/trial-executor.js';
 import { buildLanes, runPool } from '../../src/runner/run-lanes.js';
 
 const config = (id: string, label: string): SnapshotConfig => ({
@@ -174,5 +174,67 @@ describe('runPool', () => {
     });
     expect(peak).toBe(3);
     expect(done.sort()).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+});
+
+describe('retryReason', () => {
+  type Result = NonNullable<Execution['result']>;
+  const execution = ({
+    result,
+    ...over
+  }: Partial<Omit<Execution, 'result'>> & { result?: Partial<Result> }): Execution => ({
+    events: [],
+    exitCode: 0,
+    stderrTail: '',
+    endedBy: 'exit',
+    workspaceDir: '/w',
+    ...over,
+    result: result && {
+      type: 'result',
+      session_id: 's',
+      exit_code: 0,
+      text: '',
+      tokens: { input: 0, output: 0, cache_read: 0, cache_write: 0 },
+      duration_ms: 1,
+      timestamp: 0,
+      ...result,
+    },
+  });
+
+  it('retries a crash with no result and a non-zero exit with a transient error', () => {
+    expect(retryReason(execution({ exitCode: 3, stderrTail: 'boom' }))).toBe('no result (exit code 3)');
+    expect(retryReason(execution({ result: { exit_code: 1, error: 'Connection reset' } }))).toBe('Connection reset');
+    expect(retryReason(execution({ result: { exit_code: 1 } }))).toBe('exit code 1');
+  });
+
+  it('never retries a clean exit, a timeout, a cancel or the run budget', () => {
+    expect(retryReason(execution({ result: { exit_code: 0, text: 'wrong answer' } }))).toBeNull();
+    expect(retryReason(execution({ endedBy: 'timeout', exitCode: null }))).toBeNull();
+    expect(retryReason(execution({ endedBy: 'cancel', exitCode: null }))).toBeNull();
+    expect(retryReason(execution({ result: { exit_code: 1, error: 'Run budget exceeded' } }))).toBeNull();
+  });
+
+  it('never retries permanent errors: billing, quota, auth, bad key', () => {
+    for (const error of [
+      'Billing or credits exhausted',
+      'You exceeded your current quota',
+      'Error code: 401 Unauthorized',
+      '403 Forbidden',
+      'invalid x-api-key',
+      'Invalid API key provided',
+    ]) {
+      expect(retryReason(execution({ result: { exit_code: 1, error } })), error).toBeNull();
+    }
+    expect(retryReason(execution({ exitCode: 1, stderrTail: 'AuthenticationError: bad key' }))).toBeNull();
+  });
+});
+
+describe('backoffMs', () => {
+  it('doubles from the base, is capped at 30 s, and jitters between 50% and 100%', () => {
+    const top = () => 1; // jitter at its maximum
+    expect([1, 2, 3, 4].map((retry) => backoffMs(1000, retry, top))).toEqual([1000, 2000, 4000, 8000]);
+    expect(backoffMs(1000, 10, top)).toBe(30_000);
+    expect(backoffMs(1000, 1, () => 0)).toBe(500);
+    expect(backoffMs(0, 3)).toBe(0);
   });
 });

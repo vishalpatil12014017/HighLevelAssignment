@@ -124,6 +124,7 @@ model Trial {
   agentConfigId    String
   agentConfig      AgentConfig  @relation(fields: [agentConfigId], references: [id], onDelete: Restrict)
   repetition       Int
+  attempts         Int          @default(1) /// 1 + automatic retries (TRIAL_MAX_RETRIES)
   status           String       @default("queued") /// queued | running | passed | failed | error | timeout | cancelled
   finalText        String?
   exitCode         Int?

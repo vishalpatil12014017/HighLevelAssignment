@@ -34,6 +34,10 @@ const EnvSchema = z.object({
   SKILLS_DIR: z.string().min(1).optional(),
   RUNNER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(3),
   TRIAL_KILL_GRACE_SEC: z.coerce.number().int().min(0).max(600).default(30),
+  // Extra attempts for a trial that crashed or exited without a result (0 = never retry).
+  TRIAL_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(0),
+  // First backoff delay; it doubles each retry (capped at 30 s) with jitter.
+  TRIAL_RETRY_BASE_MS: z.coerce.number().int().min(0).max(60_000).default(2000),
   KEEP_TRIAL_FILES: Flag,
   SERVE_UI: Flag,
   CATALOG_DIR: z.string().min(1).optional(),
@@ -56,6 +60,10 @@ export interface RunnerSettings {
   /** Extra seconds after a task's timeout before the trial is killed. */
   killGraceSec: number;
   keepTrialFiles: boolean;
+  /** Extra attempts for a trial that failed for a transient reason (crash, no result). */
+  maxRetries: number;
+  /** First retry delay in ms; doubles each attempt. */
+  retryBaseMs: number;
 }
 
 /** Validated settings, read once at startup. Invalid values stop the app with a clear message. */
@@ -99,6 +107,8 @@ export class AppConfig {
       concurrency: e.RUNNER_CONCURRENCY,
       killGraceSec: e.TRIAL_KILL_GRACE_SEC,
       keepTrialFiles: e.KEEP_TRIAL_FILES,
+      maxRetries: e.TRIAL_MAX_RETRIES,
+      retryBaseMs: e.TRIAL_RETRY_BASE_MS,
     };
     this.uiDir = e.SERVE_UI ? path.join(REPO_ROOT, 'apps', 'frontend', 'dist') : null;
     this.catalog = {
