@@ -9,7 +9,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { REASONING_LEVELS, selectClass, TOOLSETS } from '@/lib/form';
+import { MAX_SYSTEM_PROMPT_CHARS } from '@evals/shared';
+import { REASONING_LEVELS, selectClass, textareaClass, TOOLSETS } from '@/lib/form';
 
 const route = useRoute();
 const router = useRouter();
@@ -26,6 +27,7 @@ const pickedSkills = ref<string[]>([]);
 const memory = ref(false);
 const maxTurns = ref<number | ''>('');
 const reasoning = ref('');
+const systemPrompt = ref('');
 
 const slug = computed(() => slugify(name.value));
 const noProvider = computed(() => providers.data.value && !providers.data.value.providers.some((p) => p.available));
@@ -47,6 +49,7 @@ async function submit(): Promise<void> {
     settings: {
       ...(maxTurns.value !== '' ? { maxTurns: Number(maxTurns.value) } : {}),
       ...(reasoning.value ? { reasoning: reasoning.value as (typeof REASONING_LEVELS)[number] } : {}),
+      ...(systemPrompt.value.trim() ? { systemPrompt: systemPrompt.value.trim() } : {}),
     },
   });
   // Opened from New experiment: go back there with the new configuration ticked.
@@ -146,6 +149,21 @@ async function submit(): Promise<void> {
               <option v-for="r in REASONING_LEVELS" :key="r" :value="r">{{ r }}</option>
             </select>
           </div>
+        </div>
+
+        <div class="space-y-2">
+          <Label for="system-prompt">System prompt (optional)</Label>
+          <textarea
+            id="system-prompt"
+            v-model="systemPrompt"
+            :class="textareaClass"
+            rows="5"
+            :maxlength="MAX_SYSTEM_PROMPT_CHARS"
+            placeholder='Added to Hermes&apos;s own system prompt on every call, e.g. "Answer with the result only, no explanation."'
+          />
+          <p class="text-xs text-muted-foreground">
+            To compare two prompts, make two configurations that differ only here and run them in one experiment.
+          </p>
         </div>
 
         <div class="flex gap-2">

@@ -87,6 +87,26 @@ describe('creating configs and tasks from the app', () => {
       expect(existsSync(path.join(catalog, 'configs/bad.yaml'))).toBe(false);
     });
 
+    it('stores a multi-line system prompt in the YAML file and serves it back', async () => {
+      const systemPrompt = 'You are terse.\nAnswer with the result only: "42", not "The answer is 42".';
+      await api()
+        .post('/api/configs')
+        .send({ name: 'Terse', provider: 'anthropic', model: 'm', settings: { systemPrompt: `  ${systemPrompt}\n` } })
+        .expect(201);
+      expect(parseYaml(read('configs/terse.yaml')).settings).toEqual({ systemPrompt });
+      const served = (await api().get('/api/configs').expect(200)).body.find(
+        (c: { slug: string }) => c.slug === 'terse',
+      );
+      expect(served.settings).toEqual({ systemPrompt });
+      // A misspelt setting is refused rather than saved as a prompt that never reaches the agent.
+      const typo = await api()
+        .post('/api/configs')
+        .send({ name: 'Typo', provider: 'anthropic', model: 'm', settings: { system_prompt: 'x' } })
+        .expect(400);
+      expect(typo.body.problems.join('\n')).toContain('system_prompt');
+      expect(existsSync(path.join(catalog, 'configs/typo.yaml'))).toBe(false);
+    });
+
     it('validates the body against the config schema', async () => {
       const res = await api().post('/api/configs').send({ name: 'No model', provider: 'anthropic' }).expect(400);
       expect(res.body.problems[0]).toContain('model');

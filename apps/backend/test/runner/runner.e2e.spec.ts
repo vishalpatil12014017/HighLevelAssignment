@@ -202,7 +202,9 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
       app,
       await startRun({
         tasks: [{ slug: 'inspect', prompt: 'SCENARIO:inspect', scorers: [{ type: 'regex', pattern: '.' }] }],
-        configs: [{ slug: 'haiku', toolsets: ['file'], memoryEnabled: true }],
+        configs: [
+          { slug: 'haiku', toolsets: ['file'], memoryEnabled: true, settings: { systemPrompt: 'Reply in French.' } },
+        ],
       }),
     );
     const trial = await trialDetail(run.trials[0]!.id);
@@ -217,7 +219,8 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
       model: { provider: 'anthropic', default: 'claude-haiku-5-5' },
       memory: { memory_enabled: true },
       auth: { adopt_external_logins: false },
-      agent: { run_budget_seconds: 30 },
+      // The config's system prompt is in the profile Hermes reads, not in the task prompt.
+      agent: { run_budget_seconds: 30, system_prompt: 'Reply in French.' },
     });
     expect(seen.args).toEqual(expect.arrayContaining(['-t', 'file', '--format', 'stream-json', '--source', 'tool']));
   });

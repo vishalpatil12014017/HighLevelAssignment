@@ -10,7 +10,7 @@ set up without editing YAML by hand. Decisions: D58–D63.
 | Only providers whose key (or address) is set can be picked | `GET /api/providers` |
 | Model suggestions from each provider's own model list, plus free text | `GET /api/providers/:name/models`, `ModelPicker.vue` |
 | Agent model suggestions hide models that cannot call tools (with a warning if one is typed in); the judge picker shows all | `ModelPicker.vue` (`require-tools`) |
-| **New configuration** form (model, tools, skills, memory, max turns, reasoning) | Catalog page → `/configs/new` |
+| **New configuration** form (model, tools, skills, memory, max turns, reasoning, system prompt) | Catalog page → `/configs/new` |
 | **New task** form (suite, prompt, time limit, tags, files, scorer cards for all 6 types) | Catalog page → `/tasks/new` |
 | **Judge picker** on New experiment, defaulting to `JUDGE_PROVIDER`/`JUDGE_MODEL` | `/experiments/new` |
 | **New configuration** link on New experiment: after creating it you return to the experiment form, with what you typed kept and the new configuration ticked | `NewExperimentPage.vue`, `lib/experiment-draft.ts` |

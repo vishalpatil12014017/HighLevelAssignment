@@ -24,10 +24,22 @@ export const SafeName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, 'letters
 /** A file placed in the trial workspace before the agent starts. */
 export const FixtureFileSchema = z.object({ path: WorkspacePath, content: z.string() });
 
-/** Extra Hermes settings an agent configuration may set. */
-export const AgentSettingsSchema = z.object({
+/** Longest system prompt accepted: it is sent with every model call of every trial. */
+export const MAX_SYSTEM_PROMPT_CHARS = 20_000;
+
+/**
+ * Extra Hermes settings an agent configuration may set. Strict, so a misspelt setting
+ * (`system_prompt`, `max_turns`) is an error instead of a setting that silently does nothing.
+ */
+export const AgentSettingsSchema = z.strictObject({
   maxTurns: z.number().int().min(1).optional(),
   reasoning: z.enum(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']).optional(),
+  /**
+   * Instructions added to Hermes's own system prompt on every model call (Hermes config
+   * `agent.system_prompt`), e.g. to compare prompt v1 and v2 on the same model. Trimmed;
+   * leave it out for none.
+   */
+  systemPrompt: z.string().trim().min(1, 'leave it out instead of empty').max(MAX_SYSTEM_PROMPT_CHARS).optional(),
 });
 
 export const SnapshotTaskSchema = z.object({

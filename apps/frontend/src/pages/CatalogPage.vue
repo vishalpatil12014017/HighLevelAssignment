@@ -147,6 +147,13 @@ const summary = (c: { created: number; updated: number; archived: number; unchan
                     <p class="text-xs text-muted-foreground">
                       <code>configs/{{ c.slug }}.yaml</code>
                     </p>
+                    <p
+                      v-if="typeof c.settings.systemPrompt === 'string'"
+                      class="mt-1 max-w-xs truncate text-xs text-muted-foreground"
+                      :title="c.settings.systemPrompt"
+                    >
+                      System prompt: {{ c.settings.systemPrompt }}
+                    </p>
                   </TableCell>
                   <TableCell>{{ c.provider }}/{{ c.model }}</TableCell>
                   <TableCell>{{ c.toolsets.length ? c.toolsets.join(', ') : 'Hermes defaults' }}</TableCell>

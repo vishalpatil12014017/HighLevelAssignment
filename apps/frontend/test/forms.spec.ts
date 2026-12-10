@@ -119,6 +119,7 @@ describe('New configuration form', () => {
     const skill = wrapper.findAll('label').find((l) => l.text() === 'house-style')!;
     await skill.find('input').setValue(true);
     await wrapper.find('#reasoning').setValue('low');
+    await wrapper.find('#system-prompt').setValue('  Use the house style.\n');
     await submit(wrapper);
 
     expect(posted).toEqual([
@@ -132,7 +133,7 @@ describe('New configuration form', () => {
           toolsets: ['file', 'terminal'],
           skills: ['house-style'],
           memory: false,
-          settings: { reasoning: 'low' },
+          settings: { reasoning: 'low', systemPrompt: 'Use the house style.' },
         },
       },
     ]);

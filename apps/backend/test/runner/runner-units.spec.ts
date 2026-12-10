@@ -122,6 +122,13 @@ describe('profileConfig', () => {
     });
   });
 
+  it('passes a system prompt as agent.system_prompt, and nothing when there is none', () => {
+    const prompt = 'Answer with the number only.\nNo units.';
+    const c = { ...config('c', 'A'), settings: { systemPrompt: prompt } };
+    expect((profileConfig(c, 90).agent as Record<string, unknown>).system_prompt).toBe(prompt);
+    expect(profileConfig(config('c', 'A'), 90).agent).not.toHaveProperty('system_prompt');
+  });
+
   it('uses Hermes provider names: direct OpenAI is openai-api', () => {
     const c = { ...config('c', 'A'), provider: 'openai', model: 'gpt-x' };
     expect(profileConfig(c, 90)).toMatchObject({ model: { provider: 'openai-api', default: 'gpt-x' } });

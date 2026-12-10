@@ -108,7 +108,10 @@ before any code depended on it ([steps/01-hermes-spike.md](steps/01-hermes-spike
   key, skills, memory and sessions apart. The eval root lives outside the repository, so an
   agent cannot walk from it to the answers (D7, D28, D55).
 - **What a configuration controls:** provider and model, toolsets (`-t`), skills copied into the
-  profile and loaded with `-s`, memory on or off, maximum turns and reasoning effort.
+  profile and loaded with `-s`, memory on or off, maximum turns, reasoning effort, and an
+  optional system prompt (`settings.systemPrompt`), written to the profile as Hermes's
+  `agent.system_prompt`, which Hermes appends to its own system prompt on every model call
+  (after any preloaded skills). Two configurations that differ only in it compare prompts.
 - **The gateway.** Hermes routes chats through a background gateway; the runner starts each run
   from a known state and stops it at the end (D12).
 

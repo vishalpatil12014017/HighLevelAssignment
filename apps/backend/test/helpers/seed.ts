@@ -17,6 +17,7 @@ export interface SeedOptions {
     toolsets?: string[];
     skills?: string[];
     memoryEnabled?: boolean;
+    settings?: Record<string, unknown>;
   }>;
   trialsPerTask?: number;
   profileScope?: 'trial' | 'sequence';
@@ -56,7 +57,7 @@ export async function seedExperiment(prisma: PrismaService, o: SeedOptions): Pro
           toolsets: c.toolsets ?? [],
           skills: c.skills ?? [],
           memoryEnabled: c.memoryEnabled ?? false,
-          settings: {},
+          settings: (c.settings ?? {}) as Prisma.InputJsonValue,
           sourceHash: 'test',
         },
       }),

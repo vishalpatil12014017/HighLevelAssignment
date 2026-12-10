@@ -16,6 +16,8 @@ export function profileConfig(
   const agent: Record<string, unknown> = { run_budget_seconds: timeoutSec };
   if (config.settings.maxTurns !== undefined) agent.max_turns = config.settings.maxTurns;
   if (config.settings.reasoning !== undefined) agent.reasoning_effort = config.settings.reasoning;
+  // Hermes appends this to its own system prompt on every call (after preloaded skills are added).
+  if (config.settings.systemPrompt !== undefined) agent.system_prompt = config.settings.systemPrompt;
   const custom =
     config.provider === 'custom' && customBaseUrl
       ? { providers: { [CUSTOM_HERMES_PROVIDER]: { base_url: customBaseUrl, key_env: PROVIDERS.custom.keyEnv } } }

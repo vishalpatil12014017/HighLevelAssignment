@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { CreateConfigSchema, CreateTaskSchema, ExperimentFileSchema, slugify } from '../src/index.js';
+import {
+  CreateConfigSchema,
+  CreateTaskSchema,
+  ExperimentFileSchema,
+  MAX_SYSTEM_PROMPT_CHARS,
+  RunSnapshotSchema,
+  slugify,
+} from '../src/index.js';
 
 const task = { name: 'T', prompt: 'p', scorers: [{ type: 'exact', expected: '1' }] };
 
@@ -21,6 +28,35 @@ describe('create schemas', () => {
     expect(CreateConfigSchema.safeParse({ name: 'X', provider: 'p', model: 'm', slug: 'Bad Slug' }).success).toBe(
       false,
     );
+  });
+
+  it('takes a trimmed system prompt in the settings, and refuses empty, oversized or misspelt ones', () => {
+    const config = (settings: unknown) =>
+      CreateConfigSchema.safeParse({ name: 'X', provider: 'anthropic', model: 'm', settings });
+    expect(config({ systemPrompt: '  Be brief.\n' }).data?.settings).toEqual({ systemPrompt: 'Be brief.' });
+    expect(config({ systemPrompt: '   ' }).success).toBe(false);
+    expect(config({ systemPrompt: 'x'.repeat(MAX_SYSTEM_PROMPT_CHARS + 1) }).success).toBe(false);
+    expect(config({ system_prompt: 'Be brief.' }).success).toBe(false);
+    expect(config({ maxTurns: 5 }).data?.settings).toEqual({ maxTurns: 5 });
+  });
+
+  it('reads run snapshots from before system prompts existed', () => {
+    const configs = [
+      {
+        id: 'c',
+        slug: 'c',
+        name: 'C',
+        label: 'A',
+        provider: 'anthropic',
+        model: 'm',
+        toolsets: [],
+        skills: [],
+        memoryEnabled: false,
+        settings: { maxTurns: 4 },
+      },
+    ];
+    const parsed = RunSnapshotSchema.shape.configs.parse(configs);
+    expect(parsed[0]!.settings).toEqual({ maxTurns: 4 });
   });
 
   it('needs exactly one of suite and newSuite', () => {
