@@ -12,7 +12,7 @@ describe('budget scorer', () => {
     const def = scorer({ type: 'budget', maxTokens: 1000, maxDurationMs: 12_000, maxToolCalls: 3 });
     const r = scoreBudget(def, used);
     expect(r).toMatchObject({ passed: true, value: 1, details: { tokens: 1000, durationMs: 12_000, toolCalls: 3 } });
-    expect(r.reason).toBe('Within budget: 1000 tokens (max 1000), 12.0s (max 12.0s), 3 tool call(s) (max 3).');
+    expect(r.reason).toBe('Within budget: 1000 tokens (max 1000), 12,000 ms (max 12,000 ms), 3 tool call(s) (max 3).');
   });
 
   it('gives partial credit per limit and names each one that was broken', () => {
@@ -36,10 +36,17 @@ describe('budget scorer', () => {
     expect(scoreBudget(def, outcome({ events: [toolUse('terminal')] })).passed).toBe(false);
   });
 
-  it('fails the token limit when the agent reported no usage, but still judges the others', () => {
-    const def = scorer({ type: 'budget', maxTokens: 10_000, maxDurationMs: 60_000 });
-    const r = scoreBudget(def, outcome({ usage: { tokens: null, durationMs: 5_000 } }));
-    expect(r).toMatchObject({ passed: false, value: 0.5, details: { tokens: null } });
-    expect(r.reason).toContain('tokens unknown');
+  it('scores 0 when the agent produced no result, even for limits it happened to stay under', () => {
+    // Otherwise a config that crashes fast would out-score one that is slow but answers.
+    const def = scorer({ type: 'budget', maxDurationMs: 60_000, maxToolCalls: 5 });
+    const r = scoreBudget(def, outcome({ usage: { tokens: null, durationMs: 300 } }));
+    expect(r).toMatchObject({ passed: false, value: 0, details: { tokens: null, durationMs: 300, toolCalls: 0 } });
+    expect(r.reason).toBe('The agent produced no result, so its budget cannot be judged.');
+  });
+
+  it('shows durations exactly, so a near miss is not printed as equal to its limit', () => {
+    const def = scorer({ type: 'budget', maxDurationMs: 12_000 });
+    const r = scoreBudget(def, outcome({ usage: { tokens: { input: 1, output: 1 }, durationMs: 12_040 } }));
+    expect(r.reason).toBe('Over budget on 1 of 1: 12,040 ms (max 12,000 ms).');
   });
 });

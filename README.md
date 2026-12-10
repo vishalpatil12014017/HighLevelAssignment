@@ -71,8 +71,9 @@ The app listens on 127.0.0.1 only; see `.env.example` for every setting.
 | `memory-chain` | 11 | Facts given in one session and asked for in later ones |
 
 **Scoring methods:** exact match, regex, file check, tests (a command run in the agent's
-workspace), tool use, and LLM judge (a model grades against a rubric, optionally with trusted
-reference files). Every task shows how it is judged.
+workspace), tool use, LLM judge (a model grades against a rubric, optionally with trusted
+reference files), and budget (tokens, run time and tool calls within limits). Every task shows
+how it is judged.
 
 **How a trial runs:** each trial gets its own Hermes profile (model, tools, skills, memory, one
 API key) and its own workspace with the task's files. For memory experiments, one profile is

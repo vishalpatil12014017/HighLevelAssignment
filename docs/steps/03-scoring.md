@@ -3,7 +3,7 @@
 ## What was built
 - `packages/shared`: zod schemas + types for scorer definitions, Hermes events and score
   results, used by the backend now and the frontend later. Built to `dist/` on install.
-- `apps/backend/src/scoring`: six scorer types, an LLM judge client for Anthropic and
+- `apps/backend/src/scoring`: six scorer types (a seventh, `budget`, was added later), an LLM judge client for Anthropic and
   OpenAI-compatible APIs, and `ScoringService`, which runs a task's scorers and combines them.
 
 ## Scorer types
@@ -15,7 +15,7 @@
 | `file` | workspace file exists / `equals` / `matches` | path must stay inside the workspace; symlinks out are refused |
 | `command` | shell command exits with `expectExitCode` | runs in the workspace, no secrets in env, timeout, output capped |
 | `llm_judge` | judge score ≥ `passThreshold` | rubric-based; judge model fixed per experiment |
-| `budget` | input + output tokens ≤ `maxTokens`, run time ≤ `maxDurationMs`, tool calls ≤ `maxToolCalls` | set at least one; unknown token usage fails; value = share of limits kept |
+| `budget` | input + output tokens ≤ `maxTokens`, run time ≤ `maxDurationMs`, tool calls ≤ `maxToolCalls` | set at least one; value = share of limits kept; no result (crash, kill) scores 0; tokens are a raw count (cached input included, not cost-weighted); every `tool_use` counts, memory tool included; run time is Hermes's `duration_ms`, or wall clock up to scoring when there is no result |
 
 Every scorer returns **passed, a 0–1 value and a human-readable reason** — the reason is what
 the run inspector shows to explain a pass or fail.

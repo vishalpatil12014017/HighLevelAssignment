@@ -42,7 +42,8 @@ export const SCORER_HELP: Record<ScorerType, string> = {
   file: 'A file exists in the workspace after the run, and optionally equals or matches given text.',
   command: 'A shell command run in the workspace after the run exits with the expected code (e.g. tests).',
   llm_judge: 'A judge model grades the final answer against a rubric (score 0–1, passes at the threshold).',
-  budget: 'The trial stayed within limits on tokens, time and tool calls. Partial credit per limit kept.',
+  budget:
+    'The trial stayed within limits on tokens processed, time and tool calls. Passes only if every limit is kept; the score gives partial credit. No result scores 0.',
 };
 
 export function newScorerDraft(type: ScorerType = 'exact'): ScorerDraft {
@@ -125,7 +126,8 @@ export function toScorer(d: ScorerDraft): ScorerDefinitionInput {
         ...common,
         type: 'budget',
         ...(tokens !== undefined ? { maxTokens: tokens } : {}),
-        ...(secs !== undefined ? { maxDurationMs: Math.round(secs * 1000) } : {}),
+        // Rounded up: a tiny positive limit becomes 1 ms rather than an invalid 0, and never gets tighter.
+        ...(secs !== undefined ? { maxDurationMs: Math.ceil(secs * 1000) } : {}),
         ...(calls !== undefined ? { maxToolCalls: calls } : {}),
       };
     }

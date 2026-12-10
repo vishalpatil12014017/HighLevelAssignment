@@ -36,7 +36,7 @@ its reasons and rejected alternatives. How each part was built is in [steps/](st
 | `catalog` | Loads the YAML catalog, validates it, and syncs it into the database; writes new tasks and configurations from the web app as YAML (D16, D38, D58) |
 | `runner` | Starts runs, plans the trials, runs them through Hermes, stores every event, checks integrity, finishes and cleans up (D7, D12, D29-D35) |
 | `runner/hermes` | Everything Hermes-specific: the eval root, profiles, the command line, parsing its event stream |
-| `scoring` | The six scorers and the LLM judge clients (D22-D26) |
+| `scoring` | The seven scorers and the LLM judge clients (D22-D26) |
 | `stats` | Builds the report: pass rates, intervals, the comparison, per-task and per-difficulty views (D9, D36, D37, D56) |
 | `providers` | Which model providers are usable, their model lists and prices (D59-D63) |
 | `config` | Every setting, validated at start-up from `.env` (D20) |
@@ -117,8 +117,9 @@ before any code depended on it ([steps/01-hermes-spike.md](steps/01-hermes-spike
 - **The YAML catalog is the source of truth.** Suites, tasks with their files, configurations
   and experiments are files in the repository: reviewable, versioned, reproducible. The web app
   writes new tasks and configurations as YAML too, then syncs (D16, D38, D58).
-- **Six scorers:** exact match, regex, file check, tests (a command run in the workspace, with no
-  secrets in its environment, a timeout and capped output), tool use, and LLM judge (D8, D24).
+- **Seven scorers:** exact match, regex, file check, tests (a command run in the workspace, with no
+  secrets in its environment, a timeout and capped output), tool use, LLM judge (D8, D24), and
+  budget (input + output tokens, run time and tool calls within limits).
 - **The LLM judge** gets the task, the rubric, optional trusted reference files and the agent's
   answer in separate sections; anything the agent wrote is treated as data and cannot close its
   section. Anthropic models answer through structured output, OpenAI-compatible ones in JSON

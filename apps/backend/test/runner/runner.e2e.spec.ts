@@ -161,7 +161,15 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
         { slug: 'within', prompt: 'SCENARIO:ok', scorers: [{ type: 'budget', maxTokens: 1010, maxDurationMs: 5 }] },
         { slug: 'tokens', prompt: 'SCENARIO:ok', scorers: [{ type: 'budget', maxTokens: 1009 }] },
         { slug: 'tools', prompt: 'SCENARIO:tool', scorers: [{ type: 'budget', maxToolCalls: 0 }] },
-        { slug: 'crash', prompt: 'SCENARIO:crash', scorers: [{ type: 'budget', maxTokens: 1_000_000 }] },
+        {
+          slug: 'crash',
+          prompt: 'SCENARIO:crash',
+          // The command scorer takes a second; with no result event, that must not count as agent time.
+          scorers: [
+            { type: 'budget', maxTokens: 1_000_000 },
+            { type: 'command', run: 'sleep 1', required: false },
+          ],
+        },
       ],
       configs: [{ slug: 'haiku' }],
     });
@@ -174,8 +182,13 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
     expect((await score('tokens')).reason).toBe('Over budget on 1 of 1: 1010 tokens (max 1009).');
     expect(trialOf(run, 'tools').status).toBe('failed');
     expect(await score('tools')).toMatchObject({ passed: false, details: { toolCalls: 1 } });
-    // No result event: the token count is unknown, which fails the limit rather than passing it.
-    expect(await score('crash')).toMatchObject({ passed: false, details: { tokens: null } });
+    // No result event: the budget cannot be judged and scores 0.
+    const crash = await score('crash');
+    expect(crash).toMatchObject({ passed: false, value: 0, details: { tokens: null } });
+    // Its run time is wall clock measured before scoring, and the stored value is the one scored.
+    const crashTrial = trialOf(run, 'crash');
+    expect(crashTrial.durationMs).toBe(crash.details.durationMs);
+    expect(crashTrial.durationMs).toBeLessThan(1000);
   });
 
   it('installs a provider package only once per Hermes version', async () => {

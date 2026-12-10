@@ -23,7 +23,7 @@ describe('ScoringService', () => {
     expect(verdict.score).toBe(0.5);
   });
 
-  it('dispatches the budget scorer with the usage the runner measured', async () => {
+  it('dispatches the budget scorer with the usage it is given', async () => {
     const verdict = await service.scoreTrial(
       [scorer({ type: 'exact', expected: '391' }), scorer({ type: 'budget', maxTokens: 500, required: false })],
       outcome({ finalText: '391', usage: { tokens: { input: 450, output: 100 }, durationMs: 1 } }),

@@ -8,19 +8,30 @@ import type { ScoreCheck, TrialOutcome } from '../types.js';
  */
 export function scoreBudget(def: ScorerOf<'budget'>, outcome: TrialOutcome): ScoreCheck {
   const { tokens, durationMs } = outcome.usage;
-  const totalTokens = tokens ? tokens.input + tokens.output : null;
   const toolCalls = outcome.events.filter((e) => e.type === 'tool_use').length;
+
+  // No result (crash, kill): the run did not finish, so it cannot have kept a budget. Crediting the
+  // limits it happened to stay under would rank a config that crashes fast above one that is slow
+  // but answers, since a trial's score averages every scorer's value.
+  if (tokens === null) {
+    return {
+      passed: false,
+      value: 0,
+      reason: 'The agent produced no result, so its budget cannot be judged.',
+      details: { tokens: null, durationMs, toolCalls, broken: ['no result'] },
+    };
+  }
+  const totalTokens = tokens.input + tokens.output;
 
   const kept: string[] = [];
   const broken: string[] = [];
   const limit = (ok: boolean, text: string): void => void (ok ? kept : broken).push(text);
 
   if (def.maxTokens !== undefined) {
-    if (totalTokens === null) broken.push('tokens unknown (the agent reported no usage)');
-    else limit(totalTokens <= def.maxTokens, `${totalTokens} tokens (max ${def.maxTokens})`);
+    limit(totalTokens <= def.maxTokens, `${totalTokens} tokens (max ${def.maxTokens})`);
   }
   if (def.maxDurationMs !== undefined) {
-    limit(durationMs <= def.maxDurationMs, `${seconds(durationMs)} (max ${seconds(def.maxDurationMs)})`);
+    limit(durationMs <= def.maxDurationMs, `${ms(durationMs)} (max ${ms(def.maxDurationMs)})`);
   }
   if (def.maxToolCalls !== undefined) {
     limit(toolCalls <= def.maxToolCalls, `${toolCalls} tool call(s) (max ${def.maxToolCalls})`);
@@ -38,6 +49,7 @@ export function scoreBudget(def: ScorerOf<'budget'>, outcome: TrialOutcome): Sco
   };
 }
 
-function seconds(ms: number): string {
-  return `${(ms / 1000).toFixed(1)}s`;
+/** Exact milliseconds: rounded seconds would print "12.0s (max 12.0s)" for 12,040 ms against 12,000. */
+function ms(value: number): string {
+  return `${value.toLocaleString('en-US')} ms`;
 }

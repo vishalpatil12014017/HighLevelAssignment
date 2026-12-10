@@ -40,6 +40,8 @@ describe('toScorer', () => {
       maxDurationMs: 1500,
       maxToolCalls: 0,
     });
+    // A tiny positive limit rounds up to 1 ms instead of becoming an invalid 0.
+    expect(toScorer({ ...newScorerDraft('budget'), maxSeconds: '0.0004' })).toMatchObject({ maxDurationMs: 1 });
     // No limit at all is sent as such, so the API says "set at least one" rather than accepting a no-op.
     expect(ScorerDefinitionSchema.safeParse(toScorer(newScorerDraft('budget'))).success).toBe(false);
   });

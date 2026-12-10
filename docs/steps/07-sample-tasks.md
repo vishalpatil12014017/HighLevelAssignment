@@ -30,7 +30,7 @@
 ## The sample task set
 | Suite | Tasks | Used by | What it tests |
 |---|---|---|---|
-| `core` | 12 | Model: Haiku 5.5 vs Sonnet 5.5 | arithmetic, dates, reading a CSV, writing files, sorting, JSON, implementing a function against tests, fixing a bug, strict output format, *not* using tools, two judged open answers — every scorer type |
+| `core` | 12 | Model: Haiku 5.5 vs Sonnet 5.5 | arithmetic, dates, reading a CSV, writing files, sorting, JSON, implementing a function against tests, fixing a bug, strict output format, *not* using tools, two judged open answers — every scorer type of the time (`budget` came later) |
 | `house-style` | 6 | Skill: off vs on | status reports, changelog entries and a file name in "our house style"; the conventions exist only in `skills/house-style`, so only the skill can supply them |
 | `memory-chain` | 6 | Memory: off vs on (sequence scope) | two tasks state facts, four later sessions ask for them |
 
