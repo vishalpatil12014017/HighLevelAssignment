@@ -139,6 +139,9 @@ before any code depended on it ([steps/01-hermes-spike.md](steps/01-hermes-spike
   (10,000 resamples, fixed seed, so reports are reproducible).
 - **Could it be chance:** an exact paired sign-flip permutation test (Monte Carlo above 16 tasks).
 - **Verdict:** "better" or "worse" only when the interval excludes 0 **and** p < 0.05 (D56).
+- **Three or more configurations:** every pair is compared, not only each against the baseline,
+  and the p-values are Holm-corrected over all tested pairs, so the chance of any false verdict in
+  the run stays at 5%. With two configurations nothing changes (D70).
 - **Could we have missed it:** the report states its own power: how many tasks differ, and the
   smallest difference it could likely detect (D37).
 - **Per configuration:** Wilson 95% intervals on pass rates; **per difficulty:** descriptive pass

@@ -23,6 +23,9 @@
    - tasks better / worse / tied.
 5. **Verdict:** `better` if the whole CI is above 0, `worse` if the whole CI is below 0, otherwise
    `no_significant_difference`; `insufficient_data` with fewer than 2 paired tasks.
+   *Added later (D70):* with three or more configs every pair is compared (A-B, A-C, then B-C),
+   and the p-value in the verdict is Holm-adjusted over all tested pairs (`pValueAdjusted`;
+   `pValue` is the pair alone). With two configs the two are equal.
 6. **Power note:** the smallest difference this task set would likely detect (80% power, 5% level,
    from the observed spread of `d`), and a warning when there are fewer than 6 paired tasks
    (the exact test then cannot reach p < 0.05).
@@ -53,4 +56,4 @@
   detectable; the report says how large.
 - **Limits:** tasks are assumed representative of real use; 3 repetitions per task cannot
   separate model randomness from task difficulty in detail; comparisons against the baseline
-  are not corrected for multiple comparisons (fine for 2–3 configs).
+  were not corrected for multiple comparisons at first; they are now (Holm over all pairs, D70).

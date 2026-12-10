@@ -83,7 +83,8 @@ out of the results, if the agent reached the evaluation's own files.
 **Statistics:** the unit is the task, compared in pairs between configurations. The report
 gives the mean pass-rate difference with a 95% bootstrap confidence interval and an exact
 permutation test. It says "better" or "worse" only when both agree (CI excludes 0 and p < 0.05),
-and it says when there are too few tasks to tell.
+and it says when there are too few tasks to tell. With three or more configurations every pair is
+compared, and the p-values are corrected for the number of comparisons (Holm).
 
 ## Architecture
 

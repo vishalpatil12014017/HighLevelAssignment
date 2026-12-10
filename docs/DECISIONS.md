@@ -484,6 +484,27 @@ Each entry records what we chose, why, and what we rejected.
 - **Why:** whether a task is graded by a fixed rule or by another model changes how much to
   trust a difference on it, so a reader should see it without opening the task.
 
+## D70. All pairs, with Holm's correction
+- With three or more configurations the report compares every pair (n(n-1)/2), baseline pairs
+  first, and the verdict uses p-values adjusted with **Holm-Bonferroni** over all pairs that were
+  tested (at least 2 paired tasks). Each comparison keeps its unadjusted p for reference.
+- **Why:** with 3 configs there are 3 tests; at 5% each, the chance of at least one false
+  "better" is up to 1 - 0.95^3, about 14%. Holm keeps it at 5% for the whole run, and it is never
+  stricter than Bonferroni.
+- **Why Holm and not Bonferroni:** same guarantee, no extra assumptions, and it rejects at least
+  as much. **Not Benjamini-Hochberg:** that controls the share of false findings, which suits
+  many tests; with a handful of configs a single wrong verdict is what matters.
+- **The family is all pairs**, not only "vs baseline": the report shows them all, so it tests
+  them all. If only the baseline comparisons mattered, a family of n - 1 would be less strict.
+- **Intervals are not adjusted:** they stay per-pair 95%; the verdict's significance comes from
+  the adjusted p.
+- **Small task sets:** the exact test's smallest p is 2/2^d with d differing tasks, so with three
+  comparisons 7 differing tasks are needed instead of 6; the report says so.
+- **Speed:** the resampling costs about 15 ms per pair with 30 tasks. Results are cached by the
+  per-task differences (2,000 pairs), so a finished run's report is computed once and a live run
+  recomputes only the pairs whose tasks changed. The first report of a very large run is still
+  slow: 26 configs and 30 tasks take about 5 s.
+
 ## Assumptions
 - A1. The reviewer has an API key for at least one supported provider, or a local
   OpenAI-compatible server.

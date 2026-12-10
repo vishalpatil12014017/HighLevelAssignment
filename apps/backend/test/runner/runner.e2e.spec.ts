@@ -145,6 +145,11 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
       ['B', 3 / 7],
     ]);
     expect(report.comparisons[0]).toMatchObject({ baseline: 'A', candidate: 'B', pairedTasks: 7 });
+    // Two configs: one comparison, so Holm's correction leaves the p-value as it is.
+    expect(report.comparisons).toHaveLength(1);
+    expect(report.testedComparisons).toBe(1);
+    expect(report.comparisons[0].pValueAdjusted).toBe(report.comparisons[0].pValue);
+    expect(report.method.multipleComparisons).toContain('Holm');
     expect(report.tasks).toHaveLength(7);
 
     // Provider package installed up front; gateway stopped before and after the run.

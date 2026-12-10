@@ -100,6 +100,26 @@ export function pairedPermutationTest(
 }
 
 /**
+ * Holm–Bonferroni adjusted p-values, in the input order. Sorted ascending, the k-th smallest
+ * (k from 0) is multiplied by (m - k), and a running maximum keeps the adjusted values in the
+ * same order as the raw ones, so a test is never rejected after one with a smaller p was not.
+ * Controls the chance of any false "better"/"worse" across all m tests at the 5% level, and is
+ * never stricter than Bonferroni (p × m). Null entries were not tested: they stay null and do not
+ * count in m.
+ */
+export function holmAdjust(pValues: (number | null)[]): (number | null)[] {
+  const tested = pValues.flatMap((p, i) => (p === null ? [] : [{ p, i }])).sort((a, b) => a.p - b.p || a.i - b.i);
+  const m = tested.length;
+  const adjusted: (number | null)[] = pValues.map(() => null);
+  let runningMax = 0;
+  tested.forEach(({ p, i }, k) => {
+    runningMax = Math.max(runningMax, Math.min(1, (m - k) * p));
+    adjusted[i] = runningMax;
+  });
+  return adjusted;
+}
+
+/**
  * Approximate smallest mean difference detectable with 80% power at the 5% level, from the
  * observed spread of per-task differences. Null when it cannot be estimated.
  */

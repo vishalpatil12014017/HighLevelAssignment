@@ -1,6 +1,6 @@
 import type { RunSnapshot, SnapshotConfig } from '@evals/shared';
 import { describe, expect, it } from 'vitest';
-import { buildReport, type ReportTrial } from '../../src/stats/report.js';
+import { buildReport, minTasksForSignificance, pairStatsCache, type ReportTrial } from '../../src/stats/report.js';
 
 const config = (id: string, label: string, model = 'claude-haiku-5-5'): SnapshotConfig => ({
   id,
@@ -83,6 +83,9 @@ describe('buildReport', () => {
     expect(comparison!.pValue).toBeCloseTo(2 / 128, 12);
     expect(report.tasks.filter((t) => t.differs)).toHaveLength(7);
     expect(report.partial).toBe(false);
+    // One comparison: Holm's correction changes nothing.
+    expect(report.testedComparisons).toBe(1);
+    expect(comparison!.pValueAdjusted).toBe(comparison!.pValue);
   });
 
   it('reports no significant difference when the configs behave the same', () => {
@@ -142,6 +145,125 @@ describe('buildReport', () => {
     expect(a!.cost.perTrialUsd).toBeCloseTo(0.003, 12);
     expect(a!.medianDurationMs).toBe(2000);
     expect(b!.cost.unpricedTrials).toBe(3);
+  });
+
+  describe('three or more configs', () => {
+    const three = (taskCount: number): RunSnapshot => ({
+      ...snapshot(taskCount),
+      configs: [config('a', 'A'), config('b', 'B'), config('c', 'C')],
+    });
+    /** B passes every task, A and C fail every task. */
+    const bWins = (taskCount: number): ReportTrial[] =>
+      Array.from({ length: taskCount }, (_, i) => [
+        ...trials(`t${i}`, 'a', 'failed'),
+        ...trials(`t${i}`, 'b', 'passed'),
+        ...trials(`t${i}`, 'c', 'failed'),
+      ]).flat();
+
+    it('compares every pair, baseline pairs first, each as later config minus earlier', () => {
+      const report = buildReport('run', 'completed', three(8), bWins(8));
+      expect(report.comparisons.map((c) => `${c.candidate}-${c.baseline}`)).toEqual(['B-A', 'C-A', 'C-B']);
+      expect(report.comparisons.map((c) => c.passRateDiff)).toEqual([1, 0, -1]);
+      expect(report.testedComparisons).toBe(3);
+    });
+
+    it('applies Holm across the pairs, so a win that is significant alone can stop being significant', () => {
+      // 6 differing tasks: p = 2/64 = 0.031 for B-A and C-B, 1 for C-A. Holm: 0.031 × 3 = 0.094.
+      const alone = buildReport('run', 'completed', snapshot(6), bWins(6)).comparisons[0]!;
+      expect(alone.pValue).toBeCloseTo(2 / 64, 12);
+      expect(alone.verdict).toBe('better');
+
+      const [ba, ca, cb] = buildReport('run', 'completed', three(6), bWins(6)).comparisons;
+      expect(ba!.pValue).toBeCloseTo(2 / 64, 12);
+      expect(ba!.pValueAdjusted).toBeCloseTo((3 * 2) / 64, 12);
+      expect(cb!.pValueAdjusted).toBeCloseTo((3 * 2) / 64, 12); // running maximum: 2 × 2/64 raised to 3 × 2/64
+      expect(ca!.pValueAdjusted).toBe(1);
+      expect(ba!.verdict).toBe('no_significant_difference');
+      expect(cb!.verdict).toBe('no_significant_difference');
+      expect(ba!.notes.join(' ')).toContain('Without the correction for 3 comparisons this would be "better"');
+      expect(cb!.notes.join(' ')).toContain('would be "worse"');
+      expect(ba!.notes.join(' ')).toContain('corrected for 3 comparisons, the test needs at least 7 differing tasks');
+    });
+
+    it('keeps a clear difference significant after the correction', () => {
+      // 8 differing tasks: p = 2/256, × 3 = 0.023.
+      const [ba, ca, cb] = buildReport('run', 'completed', three(8), bWins(8)).comparisons;
+      expect(ba!.pValueAdjusted).toBeCloseTo((3 * 2) / 256, 12);
+      expect([ba!.verdict, ca!.verdict, cb!.verdict]).toEqual(['better', 'no_significant_difference', 'worse']);
+      expect(ba!.notes.join(' ')).not.toContain('Without the correction');
+    });
+
+    it('leaves pairs without enough paired tasks out of the correction', () => {
+      // C ran only task t0: its pairs have 1 paired task, a p-value (1) but no verdict, so they are
+      // not in Holm's family and A-B is corrected for 1 comparison, not 3.
+      const data = bWins(6).filter((t) => t.agentConfigId !== 'c' || t.taskId === 't0');
+      const report = buildReport('run', 'completed', three(6), data);
+      const [ba, ca, cb] = report.comparisons;
+      expect(report.testedComparisons).toBe(1);
+      expect([ca!.pairedTasks, ca!.pValue, cb!.pValue]).toEqual([1, 1, expect.any(Number)]);
+      expect(ba!.pValueAdjusted).toBe(ba!.pValue);
+      expect(ba!.verdict).toBe('better');
+      expect([ca!.pValueAdjusted, cb!.pValueAdjusted]).toEqual([null, null]);
+      expect([ca!.verdict, cb!.verdict]).toEqual(['insufficient_data', 'insufficient_data']);
+    });
+
+    it('handles the largest experiment, 26 configs (325 pairs)', () => {
+      const labels = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+      const many: RunSnapshot = { ...snapshot(4), configs: labels.map((l) => config(l.toLowerCase(), l)) };
+      const data = Array.from({ length: 4 }, (_, t) =>
+        labels.flatMap((l, c) => trials(`t${t}`, l.toLowerCase(), (t + c) % 3 ? 'passed' : 'failed')),
+      ).flat();
+      const report = buildReport('run', 'completed', many, data);
+      expect(report.comparisons).toHaveLength(325);
+      expect(report.comparisons.at(-1)).toMatchObject({ baseline: 'Y', candidate: 'Z' });
+    });
+  });
+
+  describe('cached pair statistics', () => {
+    const three = (): RunSnapshot => ({
+      ...snapshot(6),
+      configs: [config('a', 'A'), config('b', 'B'), config('c', 'C')],
+    });
+    // B and C beat A on the same tasks (equal pass-rate differences) but with different scores.
+    const data = Array.from({ length: 6 }, (_, i) => [
+      ...trials(`t${i}`, 'a', i < 2 ? 'passed' : 'failed', { score: 0 }),
+      ...trials(`t${i}`, 'b', 'passed', { score: 1 }),
+      ...trials(`t${i}`, 'c', 'passed', { score: i % 2 ? 0.5 : 0.9 }),
+    ]).flat();
+
+    it('gives the same report from the cache as computed fresh', () => {
+      pairStatsCache.clear();
+      const fresh = buildReport('run', 'completed', three(), data);
+      expect(pairStatsCache.computed()).toBe(3);
+      const cached = buildReport('run', 'completed', three(), data);
+      expect(pairStatsCache.computed()).toBe(3); // nothing recomputed
+      expect(cached).toEqual(fresh);
+    });
+
+    it('keys on the score differences too, not only the pass-rate differences', () => {
+      pairStatsCache.clear();
+      const [ba, ca] = buildReport('run', 'completed', three(), data).comparisons;
+      expect(ba!.passRateDiffCi).toEqual(ca!.passRateDiffCi);
+      expect(ba!.scoreDiffCi).not.toEqual(ca!.scoreDiffCi);
+    });
+
+    it('recomputes only the pairs whose tasks changed', () => {
+      pairStatsCache.clear();
+      buildReport('run', 'completed', three(), data);
+      const changed = data.map((t, i) => (i === data.length - 1 ? { ...t, score: 0.1 } : t)); // one trial of C
+      buildReport('run', 'completed', three(), changed);
+      expect(pairStatsCache.computed()).toBe(5); // 3 + the two pairs with C (A-C, B-C)
+    });
+  });
+
+  it('needs more differing tasks for significance as the number of comparisons grows', () => {
+    expect(minTasksForSignificance(1)).toBe(6); // 2/64 < 0.05, 2/32 is not
+    expect(minTasksForSignificance(3)).toBe(7); // 3 × 2/128 < 0.05, 3 × 2/64 is not
+    for (let m = 1; m <= 325; m++) {
+      const d = minTasksForSignificance(m);
+      expect((m * 2) / 2 ** d).toBeLessThan(0.05);
+      expect((m * 2) / 2 ** (d - 1)).toBeGreaterThanOrEqual(0.05);
+    }
   });
 
   it('returns insufficient data with fewer than two paired tasks', () => {

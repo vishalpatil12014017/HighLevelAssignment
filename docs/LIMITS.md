@@ -44,10 +44,16 @@ limit says what it means, what is done about it now, and what would fix it. Deci
 - **Three repetitions per task.** Enough to see whether a task is passed reliably, but not to
   separate a model's randomness from a task's difficulty in detail.
 
-- **No correction for multiple comparisons.** Each configuration is compared with the baseline
-  on its own. That is fine for two or three configurations; with many, some "better" verdicts
-  would be chance.
-  - *Fix:* a Holm or Bonferroni correction when there are more than three configurations.
+- **Multiple comparisons are corrected, intervals are not.** With three or more
+  configurations every pair is compared and the p-values are Holm-corrected (D70); the 95%
+  intervals are per pair. The correction makes each verdict stricter: with many configurations
+  only large differences on many tasks are called.
+  - *Fix:* if only "vs baseline" matters, correct over those n - 1 comparisons only.
+
+- **A very large report is slow the first time.** 26 configurations and 30 tasks make 325
+  pairs, about 5 s of computation on the server the first time the report is opened (it is then
+  cached). Two to five configurations take well under 0.2 s.
+  - *Fix:* compute it in a worker thread, or store it when the run finishes.
 
 - **How the benchmark tasks were selected biases them** (D65):
   - MATH: only problems with a numeric answer and no diagram, so fewer geometry and symbolic
@@ -122,6 +128,5 @@ In order of value:
    second line of defence.
 2. A larger graded suite (around 40 tasks), so smaller differences become detectable.
 3. A neutral judge, and grading each judged answer twice.
-4. Multiple-comparison correction for experiments with more than three configurations.
-5. Pooling repetitions across runs of the same experiment.
-6. Authentication, before the app is shared with anyone else.
+4. Pooling repetitions across runs of the same experiment.
+5. Authentication, before the app is shared with anyone else.

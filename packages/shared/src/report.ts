@@ -16,6 +16,8 @@ export interface ReportMethod {
   seed: number;
   test: 'paired sign-flip permutation test on per-task pass-rate differences';
   verdictRule: string;
+  /** How p-values are corrected when a run makes more than one comparison. */
+  multipleComparisons: string;
   failures: string;
 }
 
@@ -63,6 +65,11 @@ export interface DifficultyRow {
   byConfig: Record<string, { passRate: number | null; counted: number }>;
 }
 
+/**
+ * One pair of configs, paired by task. `baseline` is the earlier config of the pair (config A for
+ * the comparisons against the baseline), `candidate` the later one; differences are candidate
+ * minus baseline.
+ */
 export interface Comparison {
   baseline: string;
   candidate: string;
@@ -70,7 +77,14 @@ export interface Comparison {
   /** Mean over tasks of (candidate pass rate - baseline pass rate). */
   passRateDiff: number | null;
   passRateDiffCi: Interval | null;
+  /** The permutation test's p-value for this comparison alone. */
   pValue: number | null;
+  /**
+   * `pValue` after Holm's correction over the run's tested comparisons (`testedComparisons`); the
+   * verdict uses this one. Equal to `pValue` when only one comparison is tested. Null when this
+   * comparison was not tested (too few paired tasks).
+   */
+  pValueAdjusted: number | null;
   scoreDiff: number | null;
   scoreDiffCi: Interval | null;
   tasksBetter: number;
@@ -89,7 +103,13 @@ export interface RunReport {
   partial: boolean;
   method: ReportMethod;
   configs: ConfigSummary[];
+  /**
+   * Every pair of configs: first each config against the baseline (A vs B, A vs C, ...), then the
+   * other pairs (B vs C, ...). With n configs there are n(n-1)/2.
+   */
   comparisons: Comparison[];
+  /** How many comparisons got a p-value and a verdict: the m of Holm's correction. */
+  testedComparisons: number;
   tasks: TaskRow[];
   /** Empty when no task in the run has a difficulty label. */
   byDifficulty: DifficultyRow[];

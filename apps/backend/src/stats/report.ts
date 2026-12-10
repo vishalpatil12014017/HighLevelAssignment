@@ -6,11 +6,13 @@ import {
   type RunReport,
   type RunSnapshot,
   type DifficultyRow,
+  type Interval,
   type TaskRow,
   type TrialStatus,
 } from '@evals/shared';
 import {
   bootstrapMeanCi,
+  holmAdjust,
   mean,
   median,
   minimumDetectableDiff,
@@ -21,11 +23,18 @@ import {
 export const CONFIDENCE = 0.95;
 export const BOOTSTRAP_RESAMPLES = 10_000;
 export const SEED = 42;
+export const ALPHA = 0.05;
+
 /**
- * With fewer *differing* tasks than this, the exact test can never reach p < 0.05
- * (tied tasks carry no information; 5 differing tasks give at best 2/2^5 = 0.0625).
+ * Fewest *differing* tasks with which the exact test can give p < 0.05 even when multiplied by
+ * `m` (Holm's first, strictest step). Tied tasks carry no information, and d differing tasks give
+ * at best p = 2/2^d: 6 tasks for one comparison (2/64), 7 for three (3 × 2/128).
  */
-const MIN_TASKS_FOR_SIGNIFICANCE = 6;
+export function minTasksForSignificance(m: number): number {
+  let d = 1;
+  while ((Math.max(m, 1) * 2) / 2 ** d >= ALPHA) d++;
+  return d;
+}
 
 export const METHOD: ReportMethod = {
   unit: 'task',
@@ -34,7 +43,9 @@ export const METHOD: ReportMethod = {
   seed: SEED,
   test: 'paired sign-flip permutation test on per-task pass-rate differences',
   verdictRule:
-    'better if the 95% CI of the pass-rate difference is entirely above 0 and the permutation test gives p < 0.05; worse if the CI is entirely below 0 and p < 0.05; otherwise no significant difference',
+    'better if the 95% CI of the pass-rate difference is entirely above 0 and the Holm-adjusted p < 0.05; worse if the CI is entirely below 0 and the adjusted p < 0.05; otherwise no significant difference',
+  multipleComparisons:
+    'every pair of configs is compared; p-values are Holm-Bonferroni adjusted over all tested pairs, so the chance of any false "better" or "worse" in the run stays at 5%. With two configs nothing changes. Confidence intervals are per comparison, not adjusted',
   failures:
     'error and timeout trials count as failures; cancelled, unfinished, scorer-error and invalid (integrity) trials are excluded',
 };
@@ -111,17 +122,24 @@ export function buildReport(runId: string, runStatus: string, snapshot: RunSnaps
     byDifficulty.push({ difficulty: label, tasks: ids.size, byConfig });
   }
 
-  const [baseline, ...candidates] = snapshot.configs;
-  const comparisons: Comparison[] = baseline
-    ? candidates.map((candidate) => {
-        const pairs = snapshot.tasks
-          .map((task) => ({ a: cell(task.id, baseline.id), b: cell(task.id, candidate.id) }))
-          .filter(({ a, b }) => a.passRate !== null && b.passRate !== null);
-        const diffs = pairs.map(({ a, b }) => (b.passRate as number) - (a.passRate as number));
-        const scoreDiffs = pairs.map(({ a, b }) => (b.score as number) - (a.score as number));
-        return compare(baseline.label, candidate.label, diffs, scoreDiffs);
-      })
-    : [];
+  // Every pair, baseline pairs first (A-B, A-C, ..., then B-C, ...). Measured first, then Holm's
+  // correction over the ones that were tested, then verdicts from the adjusted p-values.
+  const cells = new Map(
+    snapshot.tasks.flatMap((task) => snapshot.configs.map((c) => [`${task.id}|${c.id}`, cell(task.id, c.id)] as const)),
+  );
+  const measured = snapshot.configs.flatMap((baseline, i) =>
+    snapshot.configs.slice(i + 1).map((candidate) => {
+      const pairs = snapshot.tasks
+        .map((task) => ({ a: cells.get(`${task.id}|${baseline.id}`)!, b: cells.get(`${task.id}|${candidate.id}`)! }))
+        .filter(({ a, b }) => a.passRate !== null && b.passRate !== null);
+      const diffs = pairs.map(({ a, b }) => (b.passRate as number) - (a.passRate as number));
+      const scoreDiffs = pairs.map(({ a, b }) => (b.score as number) - (a.score as number));
+      return measure(baseline.label, candidate.label, diffs, scoreDiffs);
+    }),
+  );
+  const adjusted = holmAdjust(measured.map((m) => (m.tested ? m.pValue : null)));
+  const testedComparisons = measured.filter((m) => m.tested).length;
+  const comparisons = measured.map((m, i) => decide(m, adjusted[i] ?? null, testedComparisons));
 
   return {
     runId,
@@ -130,6 +148,7 @@ export function buildReport(runId: string, runStatus: string, snapshot: RunSnaps
     method: METHOD,
     configs,
     comparisons,
+    testedComparisons,
     tasks,
     byDifficulty,
   };
@@ -175,17 +194,92 @@ function summarizeConfig(config: RunSnapshot['configs'][number], trials: ReportT
   };
 }
 
-function compare(baseline: string, candidate: string, diffs: number[], scoreDiffs: number[]): Comparison {
+interface Measured {
+  baseline: string;
+  candidate: string;
+  diffs: number[];
+  scoreDiffs: number[];
+  ci: Interval | null;
+  scoreCi: Interval | null;
+  pValue: number | null;
+  /** Gets a p-value in Holm's family and a verdict: at least 2 paired tasks. */
+  tested: boolean;
+}
+
+type PairStats = Pick<Measured, 'ci' | 'scoreCi' | 'pValue'>;
+
+const BOOTSTRAP = { resamples: BOOTSTRAP_RESAMPLES, confidence: CONFIDENCE, seed: SEED };
+
+/**
+ * The resampling is the slow part (about 15 ms a pair with 30 tasks, and n configs make
+ * n(n-1)/2 pairs). Its results depend only on the differences, with a fixed seed, so they are
+ * kept by value: a finished run's report is computed once, and while a run is going only the
+ * pairs whose tasks changed are recomputed. Same input, same numbers, cached or not.
+ */
+const STATS_CACHE_SIZE = 2_000;
+const statsCache = new Map<string, PairStats>();
+let computedPairs = 0;
+
+function pairStats(diffs: number[], scoreDiffs: number[]): PairStats {
+  const key = `${diffs.join(',')}|${scoreDiffs.join(',')}`;
+  const hit = statsCache.get(key);
+  if (hit) {
+    statsCache.delete(key); // re-inserted below as the most recently used
+    statsCache.set(key, hit);
+    return hit;
+  }
+  computedPairs++;
+  const stats = {
+    ci: bootstrapMeanCi(diffs, BOOTSTRAP),
+    scoreCi: bootstrapMeanCi(scoreDiffs, BOOTSTRAP),
+    pValue: pairedPermutationTest(diffs, { seed: SEED }),
+  };
+  statsCache.set(key, stats);
+  if (statsCache.size > STATS_CACHE_SIZE) statsCache.delete(statsCache.keys().next().value!);
+  return stats;
+}
+
+/** For tests: how many pairs were computed (not taken from the cache) since the last clear. */
+export const pairStatsCache = {
+  computed: () => computedPairs,
+  clear: () => {
+    statsCache.clear();
+    computedPairs = 0;
+  },
+};
+
+function measure(baseline: string, candidate: string, diffs: number[], scoreDiffs: number[]): Measured {
+  const { ci, scoreCi, pValue } = pairStats(diffs, scoreDiffs);
+  return {
+    baseline,
+    candidate,
+    diffs,
+    scoreDiffs,
+    ci,
+    scoreCi,
+    pValue,
+    tested: diffs.length >= 2 && ci !== null && pValue !== null,
+  };
+}
+
+function verdictOf(ci: Interval, p: number): Comparison['verdict'] {
+  // Both must agree: with few tasks the bootstrap CI alone is too optimistic.
+  const significant = p < ALPHA;
+  return significant && ci.low > 0 ? 'better' : significant && ci.high < 0 ? 'worse' : 'no_significant_difference';
+}
+
+function decide(m: Measured, pValueAdjusted: number | null, tested: number): Comparison {
+  const { diffs, ci, pValue } = m;
   const notes: string[] = [];
-  const options = { resamples: BOOTSTRAP_RESAMPLES, confidence: CONFIDENCE, seed: SEED };
-  const ci = bootstrapMeanCi(diffs, options);
   const mde = minimumDetectableDiff(diffs);
 
-  const pValue = pairedPermutationTest(diffs, { seed: SEED });
   const differing = diffs.filter((d) => d !== 0).length;
-  if (diffs.length > 0 && differing < MIN_TASKS_FOR_SIGNIFICANCE) {
+  const needed = minTasksForSignificance(tested);
+  if (diffs.length > 0 && differing < needed) {
     notes.push(
-      `Only ${differing} of ${diffs.length} tasks differ between the configs: the test cannot reach p < 0.05 with fewer than ${MIN_TASKS_FOR_SIGNIFICANCE} differing tasks.`,
+      tested > 1
+        ? `Only ${differing} of ${diffs.length} tasks differ between the configs: corrected for ${tested} comparisons, the test needs at least ${needed} differing tasks to reach p < 0.05.`
+        : `Only ${differing} of ${diffs.length} tasks differ between the configs: the test cannot reach p < 0.05 with fewer than ${needed} differing tasks.`,
     );
   }
   if (diffs.length >= 2 && mde === null) {
@@ -198,21 +292,26 @@ function compare(baseline: string, candidate: string, diffs: number[], scoreDiff
   }
 
   let verdict: Comparison['verdict'] = 'insufficient_data';
-  if (diffs.length >= 2 && ci && pValue !== null) {
-    // Both must agree: with few tasks the bootstrap CI alone is too optimistic.
-    const significant = pValue < 0.05;
-    verdict = significant && ci.low > 0 ? 'better' : significant && ci.high < 0 ? 'worse' : 'no_significant_difference';
+  if (m.tested && ci && pValue !== null && pValueAdjusted !== null) {
+    verdict = verdictOf(ci, pValueAdjusted);
+    const uncorrected = verdictOf(ci, pValue);
+    if (uncorrected !== verdict) {
+      notes.push(
+        `Without the correction for ${tested} comparisons this would be "${uncorrected.replaceAll('_', ' ')}" (p = ${pValue.toFixed(3)}, ${pValueAdjusted.toFixed(3)} after Holm's correction).`,
+      );
+    }
   }
 
   return {
-    baseline,
-    candidate,
+    baseline: m.baseline,
+    candidate: m.candidate,
     pairedTasks: diffs.length,
     passRateDiff: mean(diffs),
     passRateDiffCi: ci,
     pValue,
-    scoreDiff: mean(scoreDiffs),
-    scoreDiffCi: bootstrapMeanCi(scoreDiffs, options),
+    pValueAdjusted: m.tested ? pValueAdjusted : null,
+    scoreDiff: mean(m.scoreDiffs),
+    scoreDiffCi: m.scoreCi,
     tasksBetter: diffs.filter((d) => d > 0).length,
     tasksWorse: diffs.filter((d) => d < 0).length,
     tasksTied: diffs.filter((d) => d === 0).length,

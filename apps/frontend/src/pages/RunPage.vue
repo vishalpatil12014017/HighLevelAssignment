@@ -5,6 +5,7 @@ import { useCancelRun, useExperiment, useRun, useRunReport } from '@/api/queries
 import CiScale from '@/components/charts/CiScale.vue';
 import PassRateBars from '@/components/charts/PassRateBars.vue';
 import JudgeBadges from '@/components/JudgeBadges.vue';
+import PairwiseTable from '@/components/PairwiseTable.vue';
 import ConfigDot from '@/components/ConfigDot.vue';
 import ProblemsAlert from '@/components/ProblemsAlert.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
@@ -47,6 +48,11 @@ const done = computed(() => {
 });
 const configIndex = computed(() => new Map((report.data.value?.configs ?? []).map((c, i) => [c.label, i])));
 const configName = (label: string) => report.data.value?.configs.find((c) => c.label === label)?.name ?? label;
+/** The comparisons against the baseline (config A), shown as cards; the full list is the pairs table. */
+const baselineComparisons = computed(() => {
+  const baseline = report.data.value?.configs[0]?.label;
+  return (report.data.value?.comparisons ?? []).filter((c) => c.baseline === baseline);
+});
 const differingFirst = computed(() =>
   [...(report.data.value?.tasks ?? [])].sort((a, b) => Number(b.differs) - Number(a.differs)),
 );
@@ -142,7 +148,7 @@ async function confirmCancel(): Promise<void> {
         Results so far — the report updates as trials finish{{ inProgress ? '' : ' (the run did not complete)' }}.
       </p>
 
-      <Card v-for="c in report.data.value.comparisons" :key="c.candidate">
+      <Card v-for="c in baselineComparisons" :key="c.candidate">
         <CardHeader>
           <CardDescription>Is {{ c.candidate }} better than the baseline {{ c.baseline }}?</CardDescription>
           <CardTitle class="flex flex-wrap items-center gap-3">
@@ -161,8 +167,13 @@ async function confirmCancel(): Promise<void> {
             <template v-if="c.passRateDiffCi"
               >(95% CI {{ points(c.passRateDiffCi.low) }} to {{ points(c.passRateDiffCi.high) }})</template
             >
-            · {{ pValue(c.pValue) }} · over {{ c.pairedTasks }} tasks: {{ c.tasksBetter }} better,
-            {{ c.tasksWorse }} worse, {{ c.tasksTied }} tied. Mean score difference {{ points(c.scoreDiff) }}.
+            ·
+            <template v-if="report.data.value.testedComparisons > 1 && c.pValueAdjusted !== null"
+              >{{ pValue(c.pValueAdjusted) }} after correcting for {{ report.data.value.testedComparisons }} comparisons
+              ({{ pValue(c.pValue) }} for this pair alone)</template
+            ><template v-else>{{ pValue(c.pValue) }}</template> · over {{ c.pairedTasks }} tasks:
+            {{ c.tasksBetter }} better, {{ c.tasksWorse }} worse, {{ c.tasksTied }} tied. Mean score difference
+            {{ points(c.scoreDiff) }}.
           </p>
           <CiScale
             :diff="c.passRateDiff"
@@ -173,6 +184,24 @@ async function confirmCancel(): Promise<void> {
           <ul v-if="c.notes.length" class="list-disc pl-5 text-xs text-muted-foreground">
             <li v-for="note in c.notes" :key="note">{{ note }}</li>
           </ul>
+        </CardContent>
+      </Card>
+
+      <Card v-if="report.data.value.configs.length > 2" data-testid="all-pairs">
+        <CardHeader>
+          <CardTitle>All pairs</CardTitle>
+          <CardDescription>
+            Every configuration against every other, not only against the baseline. With
+            {{ report.data.value.testedComparisons }} comparisons some would look significant by chance, so p-values are
+            corrected (Holm) and the verdicts use the corrected value; the intervals are per pair.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <PairwiseTable
+            :comparisons="report.data.value.comparisons"
+            :tested="report.data.value.testedComparisons"
+            :index="configIndex"
+          />
         </CardContent>
       </Card>
 
