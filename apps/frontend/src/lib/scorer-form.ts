@@ -28,6 +28,8 @@ export interface ScorerDraft {
   passThreshold: string;
   includeToolCalls: boolean;
   referenceFiles: string[];
+  /** '1' | '3' | '5'; the median vote is the score. */
+  votes: string;
 }
 
 export const SCORER_HELP: Record<ScorerType, string> = {
@@ -36,7 +38,8 @@ export const SCORER_HELP: Record<ScorerType, string> = {
   tool_call: 'The agent called a tool between min and max times (max 0 forbids it).',
   file: 'A file exists in the workspace after the run, and optionally equals or matches given text.',
   command: 'A shell command run in the workspace after the run exits with the expected code (e.g. tests).',
-  llm_judge: 'A judge model grades the final answer against a rubric (score 0–1, passes at the threshold).',
+  llm_judge:
+    'A judge model grades the final answer against a rubric (score 0–1, passes at the threshold). With 3 or 5 votes the median grade counts.',
 };
 
 export function newScorerDraft(type: ScorerType = 'exact'): ScorerDraft {
@@ -61,6 +64,7 @@ export function newScorerDraft(type: ScorerType = 'exact'): ScorerDraft {
     passThreshold: '0.7',
     includeToolCalls: false,
     referenceFiles: [],
+    votes: '1',
   };
 }
 
@@ -107,6 +111,7 @@ export function toScorer(d: ScorerDraft): ScorerDefinitionInput {
         passThreshold: num(d.passThreshold) ?? 0.7,
         includeToolCalls: d.includeToolCalls,
         referenceFiles: d.referenceFiles,
+        ...((num(d.votes) ?? 1) !== 1 ? { votes: num(d.votes) } : {}),
       };
   }
 }

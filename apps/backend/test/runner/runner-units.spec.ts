@@ -92,6 +92,30 @@ describe('pricing', () => {
     expect(judgeCost([graded()], anthropic)).toBeCloseTo(12, 12); // built-in Sonnet price
     expect(judgeCost([graded('claude-haiku-5-5')], anthropic)).toBeCloseTo(0.6, 12); // fallback model's price
   });
+
+  it('charges every judge vote, each at the model that served it', () => {
+    const million = { inputTokens: 1_000_000, outputTokens: 1_000_000 };
+    const voted = {
+      scorer: 'llm_judge' as const,
+      name: 'j',
+      required: true,
+      passed: true,
+      value: 1,
+      reason: '',
+      details: {
+        servedBy: 'claude-sonnet-5-5',
+        usage: { inputTokens: 3_000_000, outputTokens: 3_000_000 },
+        votes: [
+          { score: 1, servedBy: 'claude-sonnet-5-5', usage: million },
+          { score: 1, servedBy: 'claude-sonnet-5-5', usage: million },
+          { score: 0, servedBy: 'claude-haiku-5-5', usage: million },
+        ],
+      },
+    };
+    const anthropic = { provider: 'anthropic' as const, model: 'claude-sonnet-5-5', price: null };
+    // Two Sonnet votes at 12 each, one Haiku fallback vote at 0.6; not 3 x 12 from the summed usage.
+    expect(judgeCost([voted], anthropic)).toBeCloseTo(24.6, 12);
+  });
 });
 
 describe('parseEventLine', () => {

@@ -316,7 +316,7 @@ async function submit(): Promise<void> {
                   placeholder="What earns full marks, and what loses points."
                 />
               </div>
-              <div class="grid gap-3 sm:grid-cols-2">
+              <div class="grid gap-3 sm:grid-cols-3">
                 <div class="space-y-1">
                   <Label :for="`scorer-${i}-threshold`">Pass threshold (0–1)</Label>
                   <Input
@@ -327,6 +327,14 @@ async function submit(): Promise<void> {
                     max="1"
                     step="0.05"
                   />
+                </div>
+                <div class="space-y-1">
+                  <Label :for="`scorer-${i}-votes`">Votes (median wins)</Label>
+                  <select :id="`scorer-${i}-votes`" v-model="s.votes" :class="selectClass">
+                    <option value="1">1 (one call)</option>
+                    <option value="3">3 (3× judge cost)</option>
+                    <option value="5">5 (5× judge cost)</option>
+                  </select>
                 </div>
                 <label class="flex items-end gap-2 pb-2 text-sm">
                   <input v-model="s.includeToolCalls" type="checkbox" class="size-4" /> Show the judge the tool calls

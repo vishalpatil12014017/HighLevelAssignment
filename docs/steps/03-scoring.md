@@ -14,7 +14,7 @@
 | `tool_call` | `tool` called between `min` and `max` times | `max: 0` forbids a tool; `inputMatches` checks arguments |
 | `file` | workspace file exists / `equals` / `matches` | path must stay inside the workspace; symlinks out are refused |
 | `command` | shell command exits with `expectExitCode` | runs in the workspace, no secrets in env, timeout, output capped |
-| `llm_judge` | judge score ≥ `passThreshold` | rubric-based; judge model fixed per experiment |
+| `llm_judge` | judge score ≥ `passThreshold` | rubric-based; judge model fixed per experiment; `votes: 3 \| 5` takes the median of independent calls |
 
 Every scorer returns **passed, a 0–1 value and a human-readable reason** — the reason is what
 the run inspector shows to explain a pass or fail.
@@ -34,6 +34,11 @@ the run inspector shows to explain a pass or fail.
   it are neutralized — a prompt-injection guard.
 - Effort `medium`; refusal fallback enabled, and the model that actually graded is recorded
   (`details.servedBy`).
+- `votes` (1, 3 or 5; default 1): that many judge calls run in parallel and the **median vote**
+  is the score and the reason (`details.votes`, `details.spread`). Odd only, so the median is a
+  real vote. Every vote is charged, each at the model that served it. OpenAI-compatible judges
+  sample at temperature 1 when voting (0 otherwise); Anthropic is never sent a temperature.
+  At least a majority of votes must succeed, else the scorer errors.
 
 ## Problems hit and fixes
 1. `zod` was not recorded as a dependency of `packages/shared` (already installed at the

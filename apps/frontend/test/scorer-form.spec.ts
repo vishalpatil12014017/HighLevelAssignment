@@ -32,6 +32,12 @@ describe('toScorer', () => {
     });
   });
 
+  it('sends judge votes only when more than one', () => {
+    const judge = { ...newScorerDraft('llm_judge'), rubric: 'r' };
+    expect(toScorer(judge)).not.toHaveProperty('votes');
+    expect(toScorer({ ...judge, votes: '3' })).toMatchObject({ votes: 3 });
+  });
+
   it('accepts numbers as well as strings from number inputs', () => {
     const draft = { ...newScorerDraft('llm_judge'), rubric: 'r', passThreshold: 0.9 as unknown as string };
     expect(toScorer(draft)).toMatchObject({ passThreshold: 0.9 });

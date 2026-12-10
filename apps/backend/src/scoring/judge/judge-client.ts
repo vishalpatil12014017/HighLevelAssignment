@@ -12,6 +12,11 @@ export interface JudgeRequest {
   model: string;
   system: string;
   prompt: string;
+  /**
+   * Sampling temperature, for clients that set one. Unset keeps each client's own default:
+   * 0 for OpenAI-compatible APIs (repeatable), the API default for Anthropic (not sent at all).
+   */
+  temperature?: number;
 }
 
 export interface JudgeResult extends Grade {

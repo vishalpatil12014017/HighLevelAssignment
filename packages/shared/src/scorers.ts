@@ -101,6 +101,17 @@ export const LlmJudgeScorerSchema = z.object({
    * workspace, so the agent cannot change what the judge checks against.
    */
   referenceFiles: z.array(WorkspacePath).default([]),
+  /**
+   * Independent judge calls per trial; the score is their median and the reason is the median
+   * vote's. Odd, so the median is always a real vote and never an average across the threshold.
+   */
+  votes: z
+    .number()
+    .int()
+    .min(1)
+    .max(5)
+    .refine((n) => n % 2 === 1, 'votes must be odd (1, 3 or 5)')
+    .default(1),
 });
 
 export const ScorerDefinitionSchema = z.discriminatedUnion('type', [

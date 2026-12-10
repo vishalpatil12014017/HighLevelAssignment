@@ -23,13 +23,13 @@ export class OpenAiCompatibleJudgeClient implements JudgeClient {
     private readonly fetchFn: typeof fetch = fetch,
   ) {}
 
-  async grade({ model, system, prompt }: JudgeRequest): Promise<JudgeResult> {
+  async grade({ model, system, prompt, temperature = 0 }: JudgeRequest): Promise<JudgeResult> {
     const res = await this.fetchFn(`${this.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${this.apiKey}` },
       body: JSON.stringify({
         model,
-        temperature: 0,
+        temperature,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: `${system}\n\n${JSON_INSTRUCTION}` },

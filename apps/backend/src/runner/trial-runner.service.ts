@@ -193,23 +193,29 @@ function trialError(execution: Execution): string {
 
 /** Judge cost is kept separate from agent cost, priced at the model that actually graded. */
 export function judgeCost(results: ScoreResult[], judge: JudgeSettings): number {
+  type Call = { usage?: { inputTokens?: number; outputTokens?: number }; servedBy?: unknown };
   let total = 0;
   for (const r of results) {
-    const usage = r.details?.usage as { inputTokens?: number; outputTokens?: number } | undefined;
-    if (r.scorer !== 'llm_judge' || !usage) continue;
-    // A server-side fallback may have graded with another model; price what actually ran.
-    const servedBy = typeof r.details?.servedBy === 'string' ? r.details.servedBy : judge.model;
-    const price =
-      servedBy === judge.model
-        ? (judge.price ?? priceOf(judge.provider, judge.model))
-        : priceOf(judge.provider, servedBy);
-    total +=
-      costUsd(price, {
-        input: usage.inputTokens ?? 0,
-        output: usage.outputTokens ?? 0,
-        cacheRead: 0,
-        cacheWrite: 0,
-      }) ?? 0;
+    if (r.scorer !== 'llm_judge' || !r.details?.usage) continue;
+    // With several votes, each may have been served by a different model (a fallback), so each
+    // is priced on its own; a single vote is the score's own usage and servedBy.
+    const calls = (Array.isArray(r.details.votes) ? r.details.votes : [r.details]) as Call[];
+    for (const call of calls) {
+      if (!call.usage) continue;
+      // A server-side fallback may have graded with another model; price what actually ran.
+      const servedBy = typeof call.servedBy === 'string' ? call.servedBy : judge.model;
+      const price =
+        servedBy === judge.model
+          ? (judge.price ?? priceOf(judge.provider, judge.model))
+          : priceOf(judge.provider, servedBy);
+      total +=
+        costUsd(price, {
+          input: call.usage.inputTokens ?? 0,
+          output: call.usage.outputTokens ?? 0,
+          cacheRead: 0,
+          cacheWrite: 0,
+        }) ?? 0;
+    }
   }
   return total;
 }

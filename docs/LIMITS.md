@@ -67,11 +67,12 @@ limit says what it means, what is done about it now, and what would fix it. Deci
   checks results instead, except the writing tasks.
 
 - **The LLM judge is a model, with a model's variance and bias.**
-  - Each answer is graded once; a second grading could differ slightly.
+  - Each answer is graded once by default; a second grading could differ slightly. A judge
+    scorer can set `votes: 3` or `5` to take the median of independent gradings.
   - In the main experiment the judge (Sonnet 5.5) was also one of the compared models, and
     models tend to rate their own style higher. This affects the 3 writing tasks of 15.
   - A judge sees source material only when a task lists it as a reference file (D57).
-  - *Fix:* a judge from a third vendor, and grading each answer more than once.
+  - *Fix:* a judge from a third vendor (grading more than once is now available via `votes`).
 
 - **Costs are estimates.** They are computed from the token counts Hermes reports, not from
   the providers' bills.

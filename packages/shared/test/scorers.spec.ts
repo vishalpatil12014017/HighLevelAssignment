@@ -4,6 +4,15 @@ import { ScorerDefinitionSchema, ScorerListSchema } from '../src/index.js';
 const parse = (input: unknown) => ScorerDefinitionSchema.safeParse(input);
 
 describe('scorer definitions', () => {
+  it('llm_judge votes: default 1, odd only, at most 5', () => {
+    expect(ScorerDefinitionSchema.parse({ type: 'llm_judge', rubric: 'r' })).toMatchObject({ votes: 1 });
+    expect(parse({ type: 'llm_judge', rubric: 'r', votes: 3 }).success).toBe(true);
+    expect(parse({ type: 'llm_judge', rubric: 'r', votes: 5 }).success).toBe(true);
+    for (const votes of [0, 2, 4, 7, 1.5]) {
+      expect(parse({ type: 'llm_judge', rubric: 'r', votes }).success, String(votes)).toBe(false);
+    }
+  });
+
   it('applies defaults', () => {
     expect(ScorerDefinitionSchema.parse({ type: 'exact', expected: '391' })).toEqual({
       type: 'exact',

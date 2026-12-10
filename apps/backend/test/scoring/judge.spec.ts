@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AnthropicJudgeClient } from '../../src/scoring/judge/anthropic-judge.client.js';
 import type { JudgeClientFactory } from '../../src/scoring/judge/judge-client.factory.js';
-import type { JudgeClient } from '../../src/scoring/judge/judge-client.js';
+import type { JudgeClient, JudgeRequest } from '../../src/scoring/judge/judge-client.js';
 import { buildJudgePrompt } from '../../src/scoring/judge/judge-prompt.js';
 import { OpenAiCompatibleJudgeClient } from '../../src/scoring/judge/openai-compatible-judge.client.js';
-import { LlmJudgeScorer } from '../../src/scoring/scorers/llm-judge.scorer.js';
+import { LlmJudgeScorer, VOTE_TEMPERATURE } from '../../src/scoring/scorers/llm-judge.scorer.js';
 import { outcome, scorer, toolUse } from './helpers.js';
 
 const jsonResponse = (body: unknown, status = 200) =>
@@ -100,6 +100,17 @@ describe('OpenAiCompatibleJudgeClient', () => {
       usage: { inputTokens: 10, outputTokens: 5 },
     });
   });
+
+  it('grades at temperature 0 unless asked to sample', async () => {
+    const fetchFn = vi.fn(async () =>
+      jsonResponse({ choices: [{ message: { content: '{"score": 1, "reason": "ok"}' } }], usage: {} }),
+    );
+    const client = new OpenAiCompatibleJudgeClient('k', 'https://or.example/api/v1', fetchFn);
+    await client.grade({ model: 'm', system: 's', prompt: 'p' });
+    await client.grade({ model: 'm', system: 's', prompt: 'p', temperature: 1 });
+    const temps = fetchFn.mock.calls.map((c) => JSON.parse(String((c as unknown as [string, RequestInit])[1].body)));
+    expect(temps.map((b) => b.temperature)).toEqual([0, 1]);
+  });
 });
 
 describe('buildJudgePrompt', () => {
@@ -158,5 +169,95 @@ describe('LlmJudgeScorer', () => {
   it('passes at or above the threshold and keeps the judge score', async () => {
     await expect(withScore(0.7).score(def, outcome(), ctx)).resolves.toMatchObject({ passed: true, value: 0.7 });
     await expect(withScore(0.69).score(def, outcome(), ctx)).resolves.toMatchObject({ passed: false, value: 0.69 });
+  });
+
+  describe('votes', () => {
+    /** A judge whose calls return the given grades in order (an Error rejects that call). */
+    const panel = (grades: Array<{ score: number; servedBy?: string } | Error>) => {
+      const requests: JudgeRequest[] = [];
+      let call = 0;
+      const client: JudgeClient = {
+        grade: async (request) => {
+          requests.push(request);
+          const g = grades[call++]!;
+          if (g instanceof Error) throw g;
+          return { ...g, reason: `graded ${g.score}`, usage: { inputTokens: 100, outputTokens: 10 } };
+        },
+      };
+      return { requests, judge: new LlmJudgeScorer({ create: () => client } as unknown as JudgeClientFactory) };
+    };
+    const voted = (votes: number) => scorer({ type: 'llm_judge', rubric: 'r', passThreshold: 0.7, votes });
+
+    it('keeps a single vote exactly as before: one call, no temperature, no vote details', async () => {
+      const { requests, judge } = panel([{ score: 0.8 }]);
+      const r = await judge.score(def, outcome(), ctx);
+      expect(requests).toHaveLength(1);
+      expect(requests[0]).not.toHaveProperty('temperature');
+      expect(r.reason).toBe('graded 0.8');
+      expect(r.details).toEqual({
+        judge: 'anthropic/judge-model',
+        servedBy: 'judge-model',
+        passThreshold: 0.7,
+        usage: { inputTokens: 100, outputTokens: 10 },
+      });
+    });
+
+    it('scores the median vote, gives its reason, and sums the usage of every vote', async () => {
+      const { requests, judge } = panel([{ score: 0.9 }, { score: 0.4 }, { score: 0.75, servedBy: 'fallback' }]);
+      const r = await judge.score(voted(3), outcome(), ctx);
+      expect(requests).toHaveLength(3);
+      expect(requests.every((q) => q.temperature === VOTE_TEMPERATURE)).toBe(true);
+      expect(r).toMatchObject({ passed: true, value: 0.75 });
+      expect(r.reason).toBe('Median of 3 votes (0.40, 0.75, 0.90): graded 0.75');
+      expect(r.details).toMatchObject({
+        servedBy: 'fallback',
+        usage: { inputTokens: 300, outputTokens: 30 },
+        spread: 0.5,
+        votes: [
+          { score: 0.9, servedBy: 'judge-model' },
+          { score: 0.4, servedBy: 'judge-model' },
+          { score: 0.75, servedBy: 'fallback' },
+        ],
+      });
+    });
+
+    it('runs the votes in parallel', async () => {
+      let started = 0;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const client: JudgeClient = {
+        grade: async () => {
+          started++;
+          await gate;
+          return { score: 1, reason: 'ok', usage: { inputTokens: 1, outputTokens: 1 } };
+        },
+      };
+      const judge = new LlmJudgeScorer({ create: () => client } as unknown as JudgeClientFactory);
+      const pending = judge.score(voted(5), outcome(), ctx);
+      await Promise.resolve();
+      expect(started).toBe(5);
+      release();
+      await expect(pending).resolves.toMatchObject({ value: 1 });
+    });
+
+    it('takes the lower middle vote when a failed vote leaves an even count', async () => {
+      const { judge } = panel([{ score: 0.9 }, new Error('judge timed out'), { score: 0.6 }]);
+      const r = await judge.score(voted(3), outcome(), ctx);
+      // Not 0.75 (the mean, which would pass): a trial never passes on an average across the threshold.
+      expect(r).toMatchObject({ passed: false, value: 0.6 });
+      expect(r.details).toMatchObject({ failedVotes: ['judge timed out'], usage: { inputTokens: 200 } });
+    });
+
+    it('errors when fewer than a majority of votes succeed', async () => {
+      const { judge } = panel([new Error('rate limited'), { score: 0.9 }, new Error('rate limited')]);
+      await expect(judge.score(voted(3), outcome(), ctx)).rejects.toThrow(
+        'Only 1 of 3 judge votes succeeded: rate limited',
+      );
+    });
+
+    it("rethrows a single vote's own error unchanged", async () => {
+      const { judge } = panel([new Error('Judge refused to grade this answer')]);
+      await expect(judge.score(def, outcome(), ctx)).rejects.toThrow(/^Judge refused to grade this answer$/);
+    });
   });
 });
