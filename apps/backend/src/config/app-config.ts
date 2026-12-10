@@ -33,6 +33,8 @@ const EnvSchema = z.object({
   TRIAL_FILES_DIR: z.string().min(1).optional(),
   SKILLS_DIR: z.string().min(1).optional(),
   RUNNER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(3),
+  // Runs that may execute at the same time. Their trials share RUNNER_CONCURRENCY slots in total.
+  MAX_CONCURRENT_RUNS: z.coerce.number().int().min(1).max(8).default(1),
   TRIAL_KILL_GRACE_SEC: z.coerce.number().int().min(0).max(600).default(30),
   KEEP_TRIAL_FILES: Flag,
   SERVE_UI: Flag,
@@ -52,7 +54,10 @@ export interface RunnerSettings {
   trialFilesDir: string;
   /** Custom skills that agent configurations can enable. */
   skillsDir: string;
+  /** Trials running at once, across all runs together. */
   concurrency: number;
+  /** Runs executing at once (they share the gateway and the trial slots). */
+  maxConcurrentRuns: number;
   /** Extra seconds after a task's timeout before the trial is killed. */
   killGraceSec: number;
   keepTrialFiles: boolean;
@@ -97,6 +102,7 @@ export class AppConfig {
       trialFilesDir: path.resolve(e.TRIAL_FILES_DIR ?? path.join(tmpdir(), 'agent-evals')),
       skillsDir: path.resolve(e.SKILLS_DIR ?? path.join(REPO_ROOT, 'skills')),
       concurrency: e.RUNNER_CONCURRENCY,
+      maxConcurrentRuns: e.MAX_CONCURRENT_RUNS,
       killGraceSec: e.TRIAL_KILL_GRACE_SEC,
       keepTrialFiles: e.KEEP_TRIAL_FILES,
     };

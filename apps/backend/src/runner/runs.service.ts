@@ -21,9 +21,7 @@ export class RunsService {
   ) {}
 
   async startRun(experimentId: string) {
-    if (this.scheduler.activeRunId) {
-      throw new ConflictException('Another run is in progress. Wait for it to finish or cancel it.');
-    }
+    if (!this.scheduler.hasCapacity()) throw this.busy();
     const experiment = await this.prisma.experiment.findUnique({
       where: { id: experimentId },
       include: {
@@ -95,7 +93,13 @@ export class RunsService {
       await tx.trial.createMany({ data: trialRows(created.id, snapshot) });
       return created;
     });
-    this.scheduler.start(run.id);
+    try {
+      this.scheduler.start(run.id);
+    } catch {
+      // Another request took the last free slot while this one was preparing the run: undo it.
+      await this.prisma.run.delete({ where: { id: run.id } }); // trials go with it (cascade)
+      throw this.busy();
+    }
     return {
       id: run.id,
       status: run.status,
@@ -196,6 +200,15 @@ export class RunsService {
       task: snapshot.tasks.find((t) => t.id === trial.taskId),
       config: snapshot.configs.find((c) => c.id === trial.agentConfigId),
     };
+  }
+
+  private busy(): ConflictException {
+    const max = this.config.runner.maxConcurrentRuns;
+    return new ConflictException(
+      max === 1
+        ? 'Another run is in progress. Wait for it to finish or cancel it.'
+        : `${max} runs are already in progress (MAX_CONCURRENT_RUNS). Wait for one to finish or cancel it.`,
+    );
   }
 
   async cancel(id: string) {

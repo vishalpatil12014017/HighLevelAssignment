@@ -64,11 +64,8 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
     // If a test ended (or failed) while a run was still going, stop it before the database
     // and temporary folders are removed — otherwise it keeps writing into a deleted directory.
     const scheduler = app.get(RunScheduler);
-    const active = scheduler.activeRunId;
-    if (active) {
-      scheduler.cancel(active);
-      for (let i = 0; i < 200 && scheduler.activeRunId; i++) await sleep(50);
-    }
+    for (const id of scheduler.activeRunIds) scheduler.cancel(id);
+    for (let i = 0; i < 200 && scheduler.activeRunIds.length > 0; i++) await sleep(50);
     await app.close();
     delete process.env.OPENROUTER_API_KEY;
     rmSync(dir, { recursive: true, force: true });

@@ -6,15 +6,23 @@ import { AppConfig } from '../config/app-config.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { isProviderName } from '../providers/providers.js';
 import { HermesCli } from './hermes/hermes-cli.js';
-import { HermesRootService } from './hermes/hermes-root.service.js';
+import { FairSlots } from './fair-slots.js';
+import { HermesRootService, sweepRunProfiles } from './hermes/hermes-root.service.js';
 import { RunEventsService } from './run-events.service.js';
-import { buildLanes, runPool, type Lane } from './run-lanes.js';
+import { buildLanes, type Lane } from './run-lanes.js';
 import { TrialRunner, type JudgeSettings } from './trial-runner.service.js';
 
 @Injectable()
 export class RunScheduler implements OnModuleInit {
   private readonly logger = new Logger(RunScheduler.name);
-  private active: { runId: string; abort: AbortController } | null = null;
+  /** Runs executing now, up to MAX_CONCURRENT_RUNS. */
+  private readonly active = new Map<string, AbortController>();
+  /** RUNNER_CONCURRENCY trial slots shared by every active run, handed out fairly between them. */
+  private readonly slots: FairSlots;
+  /** Setup and teardown touch the shared eval root and gateway: one at a time. */
+  private lifecycle: Promise<unknown> = Promise.resolve();
+  /** Runs between setup and teardown, i.e. relying on the shared gateway. */
+  private usingGateway = 0;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -23,10 +31,17 @@ export class RunScheduler implements OnModuleInit {
     private readonly root: HermesRootService,
     private readonly config: AppConfig,
     private readonly events: RunEventsService,
-  ) {}
+  ) {
+    this.slots = new FairSlots(config.runner.concurrency);
+  }
 
-  get activeRunId(): string | null {
-    return this.active?.runId ?? null;
+  get activeRunIds(): string[] {
+    return [...this.active.keys()];
+  }
+
+  /** Whether another run may start now (MAX_CONCURRENT_RUNS). */
+  hasCapacity(): boolean {
+    return this.active.size < this.config.runner.maxConcurrentRuns;
   }
 
   /** A backend restart interrupts any run in progress; mark it so nothing stays "running" forever. */
@@ -55,18 +70,30 @@ export class RunScheduler implements OnModuleInit {
     this.logger.warn(`Marked ${ids.length} interrupted run(s) as failed`);
   }
 
-  /** Starts a run in the background. Only one run executes at a time, because all trials share one gateway. */
+  /** Starts a run in the background, alongside up to MAX_CONCURRENT_RUNS - 1 others. */
   start(runId: string): void {
-    if (this.active) throw new Error('A run is already in progress');
+    if (!this.hasCapacity()) throw new Error('Too many runs in progress');
     const abort = new AbortController();
-    this.active = { runId, abort };
-    void this.execute(runId, abort.signal);
+    this.active.set(runId, abort);
+    this.execute(runId, abort.signal).catch((err: unknown) => {
+      // execute() records its own failures; this only catches one in its final cleanup, which would
+      // otherwise be an unhandled rejection and stop the process.
+      this.logger.error(`Run ${runId} ended with an error during cleanup: ${String(err)}`);
+    });
   }
 
   cancel(runId: string): boolean {
-    if (this.active?.runId !== runId) return false;
-    this.active.abort.abort();
+    const abort = this.active.get(runId);
+    if (!abort) return false;
+    abort.abort();
     return true;
+  }
+
+  /** Serialises sections that touch the shared eval root and gateway. */
+  private exclusive<T>(section: () => Promise<T>): Promise<T> {
+    const result = this.lifecycle.then(section);
+    this.lifecycle = result.catch(() => undefined);
+    return result;
   }
 
   /**
@@ -76,6 +103,7 @@ export class RunScheduler implements OnModuleInit {
    */
   private async execute(runId: string, signal: AbortSignal): Promise<void> {
     let outcome: { status: RunStatus; error?: string };
+    let joined = false; // counted in usingGateway, so teardown must count it out
     try {
       const run = await this.prisma.run.findUniqueOrThrow({ where: { id: runId } });
       const snapshot = RunSnapshotSchema.parse(run.snapshot);
@@ -83,11 +111,20 @@ export class RunScheduler implements OnModuleInit {
       if (!isProviderName(provider)) throw new Error(`Unknown judge provider "${provider}"`);
       const judge: JudgeSettings = { provider, model, price: price ?? null };
 
-      await this.root.ensure();
-      await this.cli.stopGateway(); // start from a known state (D12)
-      await this.sweep();
-      const hermesVersion = await this.cli.version();
-      await this.root.prepare(snapshot.configs.map((c) => c.provider).filter(isProviderName), hermesVersion);
+      const hermesVersion = await this.exclusive(async () => {
+        await this.root.ensure();
+        // Start from a known state (D12), but only if no other run is using the gateway right now.
+        if (this.usingGateway === 0) {
+          await this.cli.stopGateway();
+          await this.sweep();
+        }
+        this.usingGateway += 1;
+        joined = true;
+        const version = await this.cli.version();
+        // One run at a time installs packages and writes the marker; the next one finds them done.
+        await this.root.prepare(snapshot.configs.map((c) => c.provider).filter(isProviderName), version);
+        return version;
+      });
       await this.prisma.run.update({
         where: { id: runId },
         data: { status: 'running', startedAt: new Date(), hermesVersion },
@@ -99,7 +136,17 @@ export class RunScheduler implements OnModuleInit {
         select: { id: true, taskId: true, agentConfigId: true, repetition: true },
       });
       const lanes = buildLanes(runId, snapshot, trials);
-      await runPool(lanes, this.config.runner.concurrency, (lane) => this.runLane(lane, judge, signal));
+      // Each lane waits for one of the shared trial slots; a cancel also stops the waiting.
+      await Promise.all(
+        lanes.map(async (lane) => {
+          if (!(await this.slots.acquire(runId, signal))) return;
+          try {
+            await this.runLane(lane, judge, signal);
+          } finally {
+            this.slots.release(runId);
+          }
+        }),
+      );
       outcome = { status: signal.aborted ? 'cancelled' : 'completed' };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -107,10 +154,24 @@ export class RunScheduler implements OnModuleInit {
       outcome = { status: 'failed', error: message };
     }
     try {
-      await this.cli.stopGateway();
-      await this.sweep();
+      await this.exclusive(async () => {
+        if (joined) this.usingGateway -= 1;
+        if (this.usingGateway === 0) {
+          // Last run out: stop the gateway and sweep everything, as a single run always did.
+          await this.cli.stopGateway();
+          await this.sweep();
+        } else if (!this.config.runner.keepTrialFiles) {
+          // Other runs still use the gateway and their own profiles: remove only this run's.
+          const trials = await this.prisma.trial.findMany({ where: { runId }, select: { id: true } });
+          await sweepRunProfiles(
+            this.root.root,
+            runId,
+            trials.map((t) => t.id),
+          );
+        }
+      });
     } finally {
-      this.active = null;
+      this.active.delete(runId);
       await this.finishRun(runId, outcome.status, outcome.error).catch((err: unknown) =>
         this.logger.error(`Could not record the end of run ${runId}: ${String(err)}`),
       );

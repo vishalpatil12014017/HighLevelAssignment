@@ -89,6 +89,26 @@ export class HermesRootService {
   }
 }
 
+/**
+ * Removes the profiles of one run only: its sequence profiles (`s-<runId>-…`) and its trials'
+ * profiles (`t-<trialId>`). Used when other runs are still using the eval root and its gateway.
+ */
+export async function sweepRunProfiles(root: string, runId: string, trialIds: string[]): Promise<void> {
+  const dir = path.join(root, 'profiles');
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch {
+    return;
+  }
+  const own = new Set(trialIds.map((id) => `t-${id}`));
+  await Promise.all(
+    names
+      .filter((n) => own.has(n) || n.startsWith(`s-${runId}-`))
+      .map((n) => rm(path.join(dir, n), { recursive: true, force: true })),
+  );
+}
+
 async function readMarker(file: string): Promise<PreparedMarker | null> {
   try {
     return JSON.parse(await readFile(file, 'utf8')) as PreparedMarker;
