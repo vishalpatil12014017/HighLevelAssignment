@@ -11,6 +11,7 @@ describe('toScorer', () => {
       { ...newScorerDraft('file'), path: 'out.md', fileCheck: 'matches' as const, fileText: '^STATUS' },
       { ...newScorerDraft('command'), run: 'node --test', expectExitCode: '0' },
       { ...newScorerDraft('llm_judge'), rubric: 'Correct and short', referenceFiles: ['a.txt'] },
+      { ...newScorerDraft('json'), jsonRequiredKeys: 'a.b', jsonTypes: 'a.b: number', jsonEquals: '{"c": [1]}' },
     ];
     for (const draft of drafts) {
       expect(ScorerDefinitionSchema.safeParse(toScorer(draft)).success, draft.type).toBe(true);
@@ -30,6 +31,29 @@ describe('toScorer', () => {
       name: 'has x',
       required: false,
     });
+  });
+
+  it('builds a json scorer from the comma lists and the JSON object, and sends only what is set', () => {
+    const draft = {
+      ...newScorerDraft('json'),
+      jsonFile: ' out.json ',
+      jsonRequiredKeys: 'user.name, items.0.id',
+      jsonTypes: 'user.age: number, tags : array',
+      jsonEquals: '{ "status": "ok" }',
+    };
+    expect(toScorer(draft)).toEqual({
+      type: 'json',
+      required: true,
+      path: 'out.json',
+      requiredKeys: ['user.name', 'items.0.id'],
+      types: { 'user.age': 'number', tags: 'array' },
+      equals: { status: 'ok' },
+    });
+    expect(toScorer(newScorerDraft('json'))).toEqual({ type: 'json', required: true });
+    // Invalid JSON is passed through as text so the API's validation names the problem.
+    expect(ScorerDefinitionSchema.safeParse(toScorer({ ...newScorerDraft('json'), jsonEquals: '{oops' })).success).toBe(
+      false,
+    );
   });
 
   it('accepts numbers as well as strings from number inputs', () => {

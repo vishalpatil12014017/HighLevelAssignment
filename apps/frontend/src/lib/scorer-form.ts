@@ -28,6 +28,15 @@ export interface ScorerDraft {
   passThreshold: string;
   includeToolCalls: boolean;
   referenceFiles: string[];
+  // json
+  /** Workspace file to read; empty = the final answer. */
+  jsonFile: string;
+  /** "user.name, items.0.id" */
+  jsonRequiredKeys: string;
+  /** "user.age: number, tags: array" */
+  jsonTypes: string;
+  /** A JSON object: dot path -> expected value. */
+  jsonEquals: string;
 }
 
 export const SCORER_HELP: Record<ScorerType, string> = {
@@ -37,6 +46,7 @@ export const SCORER_HELP: Record<ScorerType, string> = {
   file: 'A file exists in the workspace after the run, and optionally equals or matches given text.',
   command: 'A shell command run in the workspace after the run exits with the expected code (e.g. tests).',
   llm_judge: 'A judge model grades the final answer against a rubric (score 0–1, passes at the threshold).',
+  json: 'The final answer (or a workspace file) is valid JSON with the given keys, types and values. Partial credit per check.',
 };
 
 export function newScorerDraft(type: ScorerType = 'exact'): ScorerDraft {
@@ -61,6 +71,10 @@ export function newScorerDraft(type: ScorerType = 'exact'): ScorerDraft {
     passThreshold: '0.7',
     includeToolCalls: false,
     referenceFiles: [],
+    jsonFile: '',
+    jsonRequiredKeys: '',
+    jsonTypes: '',
+    jsonEquals: '',
   };
 }
 
@@ -108,6 +122,29 @@ export function toScorer(d: ScorerDraft): ScorerDefinitionInput {
         includeToolCalls: d.includeToolCalls,
         referenceFiles: d.referenceFiles,
       };
+    case 'json': {
+      const requiredKeys = splitList(d.jsonRequiredKeys);
+      const types = Object.fromEntries(
+        splitList(d.jsonTypes).map((pair) => pair.split(':').map((part) => part.trim()) as [string, string]),
+      );
+      return {
+        ...common,
+        type: 'json',
+        ...(d.jsonFile.trim() ? { path: d.jsonFile.trim() } : {}),
+        ...(requiredKeys.length ? { requiredKeys } : {}),
+        ...(Object.keys(types).length ? { types: types as Record<string, never> } : {}),
+        ...(d.jsonEquals.trim() ? { equals: parseJson(d.jsonEquals) as Record<string, unknown> } : {}),
+      };
+    }
+  }
+}
+
+/** Parsed JSON, or the text itself when it does not parse, so the API reports the problem. */
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
   }
 }
 

@@ -8,6 +8,7 @@ export const JUDGE_LABELS: Record<ScorerType, { label: string; title: string }> 
   command: { label: 'tests', title: 'A command (usually hidden tests) must succeed in the workspace.' },
   tool_call: { label: 'tool use', title: 'A tool must (or must not) have been called.' },
   llm_judge: { label: 'LLM judge', title: 'A judge model grades the answer against a rubric.' },
+  json: { label: 'JSON check', title: 'The answer (or a file) must be JSON with the expected keys, types and values.' },
 };
 
 /** The distinct types of a task's required scorers, in order. */

@@ -3,6 +3,7 @@ import type { ScoreResult, ScorerDefinition, TrialVerdict } from '@evals/shared'
 import { scoreCommand } from './scorers/command.js';
 import { scoreExact } from './scorers/exact.js';
 import { scoreFile } from './scorers/file.js';
+import { scoreJson } from './scorers/json.js';
 import { LlmJudgeScorer } from './scorers/llm-judge.scorer.js';
 import { scoreRegex } from './scorers/regex.js';
 import { scoreToolCall } from './scorers/tool-call.js';
@@ -45,6 +46,8 @@ export class ScoringService {
         return scoreCommand(def, outcome);
       case 'llm_judge':
         return this.llmJudge.score(def, outcome, ctx);
+      case 'json':
+        return scoreJson(def, outcome);
     }
   }
 }

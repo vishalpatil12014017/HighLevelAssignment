@@ -23,6 +23,19 @@ describe('ScoringService', () => {
     expect(verdict.score).toBe(0.5);
   });
 
+  it('dispatches the json scorer and averages its partial credit into the score', async () => {
+    const verdict = await service.scoreTrial(
+      [scorer({ type: 'json', requiredKeys: ['a', 'b'] }), scorer({ type: 'exact', expected: '{"a":1}' })],
+      outcome({ finalText: '{"a":1}' }),
+      ctx,
+    );
+    expect(verdict.results.map((r) => [r.scorer, r.value])).toEqual([
+      ['json', 0.5],
+      ['exact', 1],
+    ]);
+    expect(verdict).toMatchObject({ passed: false, score: 0.75 });
+  });
+
   it('fails when a required scorer fails', async () => {
     const verdict = await service.scoreTrial(
       [scorer({ type: 'exact', expected: '391' })],

@@ -32,6 +32,24 @@ describe('scorer definitions', () => {
     expect(parse({ type: 'tool_call', tool: 'x', min: 2, max: 1 }).success).toBe(false);
   });
 
+  it('json: applies defaults, and refuses bad dot paths, prototype keys, unknown types and escaping files', () => {
+    expect(ScorerDefinitionSchema.parse({ type: 'json' })).toEqual({
+      type: 'json',
+      required: true,
+      requiredKeys: [],
+      types: {},
+      equals: {},
+    });
+    expect(parse({ type: 'json', requiredKeys: ['a..b'] }).success).toBe(false);
+    expect(parse({ type: 'json', requiredKeys: ['__proto__.polluted'] }).success).toBe(false);
+    expect(parse({ type: 'json', equals: { 'constructor.prototype': 1 } }).success).toBe(false);
+    expect(parse({ type: 'json', types: { a: 'integer' } }).success).toBe(false);
+    expect(parse({ type: 'json', path: '../answers.json' }).success).toBe(false);
+    expect(parse({ type: 'json', path: 'out.json', requiredKeys: ['items.0.id'], equals: { a: [1] } }).success).toBe(
+      true,
+    );
+  });
+
   it('rejects unknown scorer types', () => {
     expect(parse({ type: 'vibes' }).success).toBe(false);
   });

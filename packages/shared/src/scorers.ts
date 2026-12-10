@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const SCORER_TYPES = ['exact', 'regex', 'tool_call', 'file', 'command', 'llm_judge'] as const;
+export const SCORER_TYPES = ['exact', 'regex', 'tool_call', 'file', 'command', 'llm_judge', 'json'] as const;
 
 /** Fields every scorer has. */
 const common = {
@@ -103,6 +103,36 @@ export const LlmJudgeScorerSchema = z.object({
   referenceFiles: z.array(WorkspacePath).default([]),
 });
 
+export const JSON_VALUE_TYPES = ['string', 'number', 'boolean', 'object', 'array', 'null'] as const;
+
+/**
+ * Dot path into a JSON value: `user.name`, `items.0.id` (a number indexes an array).
+ * Prototype keys are refused, so a path can never reach Object.prototype.
+ */
+const JsonPath = z
+  .string()
+  .min(1)
+  .refine((p) => p.split('.').every((k) => k !== '' && !['__proto__', 'prototype', 'constructor'].includes(k)), {
+    message: 'dot path like "a.b.0.c"; empty and prototype keys are not allowed',
+  });
+
+/**
+ * The final answer (or a workspace file) is valid JSON, and optionally has keys, types and values.
+ * Partial credit: the value is the share of checks that pass (0 when the JSON does not parse).
+ */
+export const JsonScorerSchema = z.object({
+  ...common,
+  type: z.literal('json'),
+  /** Read this workspace file instead of the final answer. */
+  path: WorkspacePath.optional(),
+  /** Paths that must exist (any value, null included). */
+  requiredKeys: z.array(JsonPath).default([]),
+  /** Path -> JSON type the value must have. */
+  types: z.record(JsonPath, z.enum(JSON_VALUE_TYPES)).default({}),
+  /** Path -> value it must deep-equal. */
+  equals: z.record(JsonPath, z.unknown()).default({}),
+});
+
 export const ScorerDefinitionSchema = z.discriminatedUnion('type', [
   ExactScorerSchema,
   RegexScorerSchema,
@@ -110,6 +140,7 @@ export const ScorerDefinitionSchema = z.discriminatedUnion('type', [
   FileScorerSchema,
   CommandScorerSchema,
   LlmJudgeScorerSchema,
+  JsonScorerSchema,
 ]);
 
 /** A task's scorers: at least one, and at least one of them required. */

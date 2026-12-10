@@ -282,6 +282,45 @@ async function submit(): Promise<void> {
               />
             </template>
 
+            <template v-else-if="s.type === 'json'">
+              <div class="grid gap-3 sm:grid-cols-2">
+                <div class="space-y-1">
+                  <Label :for="`scorer-${i}-json-file`">Workspace file (empty = the final answer)</Label>
+                  <Input :id="`scorer-${i}-json-file`" v-model="s.jsonFile" placeholder="e.g. result.json" />
+                </div>
+                <div class="space-y-1">
+                  <Label :for="`scorer-${i}-json-keys`">Required keys (dot paths, comma-separated)</Label>
+                  <Input
+                    :id="`scorer-${i}-json-keys`"
+                    v-model="s.jsonRequiredKeys"
+                    placeholder="e.g. user.name, items.0.id"
+                    class="font-mono"
+                  />
+                </div>
+              </div>
+              <div class="space-y-1">
+                <Label :for="`scorer-${i}-json-types`"
+                  >Types (path: string | number | boolean | object | array | null)</Label
+                >
+                <Input
+                  :id="`scorer-${i}-json-types`"
+                  v-model="s.jsonTypes"
+                  placeholder="e.g. user.age: number, tags: array"
+                  class="font-mono"
+                />
+              </div>
+              <div class="space-y-1">
+                <Label :for="`scorer-${i}-json-equals`">Expected values (JSON object: path → value)</Label>
+                <textarea
+                  :id="`scorer-${i}-json-equals`"
+                  v-model="s.jsonEquals"
+                  :class="[textareaClass, 'font-mono']"
+                  rows="3"
+                  placeholder='e.g. { "status": "ok", "items.0.id": 7 }'
+                />
+              </div>
+            </template>
+
             <template v-else-if="s.type === 'command'">
               <div class="space-y-1">
                 <Label :for="`scorer-${i}-run`">Command (runs in the workspace after the agent finishes)</Label>
