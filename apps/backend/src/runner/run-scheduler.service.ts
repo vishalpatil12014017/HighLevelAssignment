@@ -11,6 +11,9 @@ import { RunEventsService } from './run-events.service.js';
 import { buildLanes, runPool, type Lane } from './run-lanes.js';
 import { TrialRunner, type JudgeSettings } from './trial-runner.service.js';
 
+/** After a database error while picking or claiming the next run, try again after this long. */
+const DRAIN_RETRY_MS = 2000;
+
 @Injectable()
 export class RunScheduler implements OnModuleInit {
   private readonly logger = new Logger(RunScheduler.name);
@@ -74,11 +77,14 @@ export class RunScheduler implements OnModuleInit {
     this.drain();
   }
 
-  /** Stops the active run, or takes a waiting run out of the queue. False when it is neither. */
-  async cancel(runId: string): Promise<boolean> {
+  /**
+   * Stops the active run ('cancelling': it ends once its trials have stopped), or takes a waiting
+   * run out of the queue ('cancelled' at once). False when it is neither.
+   */
+  async cancel(runId: string): Promise<'cancelling' | 'cancelled' | false> {
     if (this.active?.runId === runId) {
       this.active.abort.abort();
-      return true;
+      return 'cancelling';
     }
     // Conditional update: if the run started in the meantime, it is no longer 'queued' and this is a no-op.
     const cancelled = await this.prisma.$transaction(async (tx) => {
@@ -92,12 +98,12 @@ export class RunScheduler implements OnModuleInit {
     });
     if (cancelled) {
       this.events.publish({ type: 'run', runId, status: 'cancelled' });
-      return true;
+      return 'cancelled';
     }
     // It may have just been claimed by drain(): then it is the active run now.
     if (this.active?.runId === runId) {
       this.active.abort.abort();
-      return true;
+      return 'cancelling';
     }
     return false;
   }
@@ -119,17 +125,28 @@ export class RunScheduler implements OnModuleInit {
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             select: { id: true },
           });
-          if (!next) break;
+          // `continue`, not `break`: a start() that arrived during the lookup set drainAgain.
+          if (!next) continue;
           const abort = new AbortController();
           this.active = { runId: next.id, abort };
-          void this.execute(next.id, abort.signal);
+          this.execute(next.id, abort.signal).catch((err: unknown) => {
+            // execute() records its own failures; this only catches one in its final cleanup (e.g. a
+            // profile that cannot be deleted), which would otherwise be an unhandled rejection.
+            this.logger.error(`Run ${next.id} ended with an error during cleanup: ${String(err)}`);
+          });
         }
       } catch (err) {
-        this.logger.error(`Could not start the next queued run: ${String(err)}`);
+        // A database hiccup must not leave queued runs waiting until the next start or restart.
+        this.logger.error(`Could not start the next queued run, retrying: ${String(err)}`);
+        this.retryDrainLater();
       } finally {
         this.draining = false;
       }
     })();
+  }
+
+  private retryDrainLater(): void {
+    setTimeout(() => this.drain(), DRAIN_RETRY_MS).unref();
   }
 
   /**
@@ -139,11 +156,21 @@ export class RunScheduler implements OnModuleInit {
    */
   private async execute(runId: string, signal: AbortSignal): Promise<void> {
     // Claim the run (compare-and-set). A run cancelled while it waited is not 'queued' any more.
-    const claimed = await this.prisma.run
-      .updateMany({ where: { id: runId, status: 'queued' }, data: { status: 'running', startedAt: new Date() } })
-      .then((r) => r.count === 1)
-      .catch(() => false);
+    let claimed: boolean;
+    try {
+      const { count } = await this.prisma.run.updateMany({
+        where: { id: runId, status: 'queued' },
+        data: { status: 'running', startedAt: new Date() },
+      });
+      claimed = count === 1;
+    } catch (err) {
+      this.logger.error(`Could not claim run ${runId}, retrying: ${String(err)}`);
+      this.active = null;
+      this.retryDrainLater();
+      return;
+    }
     if (!claimed) {
+      // Cancelled while it waited: move on to the next one.
       this.active = null;
       this.drain();
       return;

@@ -93,8 +93,9 @@ export class RunsService {
       await tx.trial.createMany({ data: trialRows(created.id, snapshot) });
       return created;
     });
-    const ahead = await this.runsAhead(run.createdAt);
+    // Queue first: a failure while counting must not leave the run waiting for the next request.
     this.scheduler.start(run.id);
+    const ahead = await this.runsAhead(run.createdAt);
     return {
       id: run.id,
       status: run.status,
@@ -209,10 +210,9 @@ export class RunsService {
   async cancel(id: string) {
     const run = await this.prisma.run.findUnique({ where: { id }, select: { status: true } });
     if (!run) throw new NotFoundException(`Run ${id} not found`);
-    if (!(await this.scheduler.cancel(id))) {
-      throw new ConflictException(`Run is not queued or in progress (status: ${run.status})`);
-    }
-    return { id, status: 'cancelling' };
+    const result = await this.scheduler.cancel(id);
+    if (!result) throw new ConflictException(`Run is not queued or in progress (status: ${run.status})`);
+    return { id, status: result };
   }
 }
 

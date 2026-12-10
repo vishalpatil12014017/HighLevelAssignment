@@ -71,7 +71,11 @@ export function buildLanes(runId: string, snapshot: RunSnapshot, trials: TrialRo
   return [...lanes.values()];
 }
 
-/** Runs `worker` over `items` with at most `size` running at once. */
+/**
+ * Runs `worker` over `items` with at most `size` running at once. If one fails, the others still
+ * finish before the first error is thrown: the caller's cleanup (stopping the gateway, starting the
+ * next queued run) must never happen while trials are still running.
+ */
 export async function runPool<T>(items: T[], size: number, worker: (item: T) => Promise<void>): Promise<void> {
   let next = 0;
   const workers = Array.from({ length: Math.min(size, items.length) }, async () => {
@@ -80,5 +84,6 @@ export async function runPool<T>(items: T[], size: number, worker: (item: T) => 
       await worker(item);
     }
   });
-  await Promise.all(workers);
+  const failed = (await Promise.allSettled(workers)).find((r) => r.status === 'rejected');
+  if (failed) throw failed.reason;
 }

@@ -175,4 +175,15 @@ describe('runPool', () => {
     expect(peak).toBe(3);
     expect(done.sort()).toEqual([1, 2, 3, 4, 5, 6, 7]);
   });
+
+  it('lets every other item finish before it reports the first failure', async () => {
+    const done: number[] = [];
+    const pool = runPool([1, 2, 3, 4], 2, async (n) => {
+      if (n === 1) throw new Error('lane 1 failed');
+      await new Promise((r) => setTimeout(r, 10));
+      done.push(n);
+    });
+    await expect(pool).rejects.toThrow('lane 1 failed');
+    expect(done.sort()).toEqual([2, 3, 4]);
+  });
 });

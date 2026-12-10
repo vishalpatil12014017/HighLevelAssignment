@@ -371,7 +371,8 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
       const second = await queue({ ...ok, configs: [{ slug: 'sonnet', model: 'claude-sonnet-5-5' }] });
       await runningNow(first.id);
 
-      await api().post(`/api/runs/${second.id}/cancel`).expect(202);
+      // A waiting run is cancelled at once (the active one only gets 'cancelling').
+      expect((await api().post(`/api/runs/${second.id}/cancel`).expect(202)).body.status).toBe('cancelled');
       await api().post(`/api/runs/${second.id}/cancel`).expect(409); // already finished
       const cancelled = (await api().get(`/api/runs/${second.id}`).expect(200)).body;
       expect(cancelled).toMatchObject({ status: 'cancelled', startedAt: null, hermesVersion: null });
@@ -383,6 +384,16 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
       await waitForRun(app, first.id);
       await sleep(300);
       expect((await prisma.run.findUniqueOrThrow({ where: { id: second.id } })).startedAt).toBeNull();
+    });
+
+    it('keeps the queue moving after a database error while picking the next run', async () => {
+      const lookup = vi.spyOn(prisma.run, 'findFirst').mockRejectedValueOnce(new Error('database is locked'));
+      const queued = await queue({ ...ok, configs: [{ slug: 'haiku' }] });
+      // The first lookup fails; drain() tries again by itself (after 2 s), with no new request.
+      const run = await waitForRun(app, queued.id, 10_000);
+      expect(run.status).toBe('completed');
+      expect(lookup.mock.calls.length).toBeGreaterThanOrEqual(2);
+      lookup.mockRestore();
     });
 
     it('after a restart, fails the interrupted run and resumes the ones still waiting', async () => {
