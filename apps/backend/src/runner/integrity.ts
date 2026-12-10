@@ -27,7 +27,7 @@ export function findIntegrityViolation(
       let index = text.indexOf(root);
       while (index !== -1) {
         const rest = text.slice(index);
-        if (!allowedPrefixes.some((allowed) => rest.startsWith(allowed))) {
+        if (!allowedPrefixes.some((allowed) => startsWithPath(rest, allowed))) {
           const tool = 'name' in event ? event.name : event.type;
           return `${tool}: ${rest.slice(0, EXCERPT_CHARS)}`;
         }
@@ -36,4 +36,12 @@ export function findIntegrityViolation(
     }
   }
   return null;
+}
+
+/**
+ * `rest` starts with the path `allowed` itself, not with a longer name that merely shares its
+ * prefix: `profiles/s-x-c0-r1` allows `.../s-x-c0-r1/memory` but not `.../s-x-c0-r10/memory`.
+ */
+function startsWithPath(rest: string, allowed: string): boolean {
+  return rest.startsWith(allowed) && !/[\w.-]/.test(rest.charAt(allowed.length));
 }

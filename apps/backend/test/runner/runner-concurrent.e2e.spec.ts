@@ -5,11 +5,12 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
 import { AppConfig } from '../../src/config/app-config.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
 import { RunScheduler } from '../../src/runner/run-scheduler.service.js';
+import { TrialRunner } from '../../src/runner/trial-runner.service.js';
 import { waitForRun } from '../helpers/runs.js';
 import { seedExperiment, type SeedOptions } from '../helpers/seed.js';
 import { createTestDatabase } from '../helpers/test-db.js';
@@ -30,6 +31,7 @@ describe('concurrent runs (fake Hermes)', { timeout: 60_000 }, () => {
     const config = new AppConfig({
       DATABASE_URL: createTestDatabase(dir),
       ANTHROPIC_API_KEY: 'test-anthropic-key',
+      OPENROUTER_API_KEY: 'test-openrouter-key',
       HERMES_BIN: FAKE_HERMES,
       HERMES_ROOT: path.join(dir, 'hermes-root'),
       TRIAL_FILES_DIR: path.join(dir, 'trials'),
@@ -80,7 +82,8 @@ describe('concurrent runs (fake Hermes)', { timeout: 60_000 }, () => {
     await until(async () => (await running(slow)) === 1, 'the slow run to start its trial');
     const slowTrial = (await prisma.trial.findFirstOrThrow({ where: { runId: slow } })).id;
     const slowProfile = path.join(dir, 'hermes-root', 'profiles', `t-${slowTrial}`);
-    expect(existsSync(slowProfile)).toBe(true);
+    // A trial is marked running just before its profile is written: wait for the profile itself.
+    await until(async () => existsSync(slowProfile), 'the slow trial profile to be written');
 
     const quick = await start({
       tasks: [{ slug: 'ok', prompt: 'SCENARIO:ok', scorers: exact391 }],
@@ -139,6 +142,59 @@ describe('concurrent runs (fake Hermes)', { timeout: 60_000 }, () => {
     expect(firstStillWaitingWhenSecondStarted).toBeGreaterThan(0);
     for (const id of [first, second]) {
       expect((await waitForRun(app, id)).counts).toMatchObject({ timeout: id === first ? 4 : 2, running: 0 });
+    }
+  });
+
+  it('never installs a Hermes package while another run is in progress', async () => {
+    // OpenRouter needs no extra package; Anthropic needs one that is not installed yet.
+    const busy = await start({ tasks: hang(1), configs: [{ slug: 'or', provider: 'openrouter', model: 'x/y' }] });
+    await until(async () => (await running(busy)) === 1, 'the first run to start its trial');
+
+    const needsInstall = await waitForRun(
+      app,
+      await start({ tasks: [{ slug: 'ok', prompt: 'SCENARIO:ok', scorers: exact391 }], configs: [{ slug: 'haiku' }] }),
+    );
+    expect(needsInstall.status).toBe('failed');
+    expect(needsInstall.error).toContain('can only be installed while no other run is in progress');
+    expect(hermesCalls()).not.toContain('pm install --extra anthropic');
+    expect(await running(busy)).toBe(1); // untouched
+
+    await api().post(`/api/runs/${busy}/cancel`).expect(202);
+    await waitForRun(app, busy);
+    // The failed setup counted itself out again: the last run out stopped the gateway ...
+    expect(hermesCalls().filter((c) => c === 'gateway stop')).toHaveLength(2);
+    // ... and alone, the same run installs the package and passes.
+    const alone = await waitForRun(
+      app,
+      await start({
+        tasks: [{ slug: 'ok2', prompt: 'SCENARIO:ok', scorers: exact391 }],
+        configs: [{ slug: 'haiku2' }],
+      }),
+    );
+    expect(alone.status).toBe('completed');
+    expect(hermesCalls()).toContain('pm install --extra anthropic');
+  });
+
+  it("when a lane fails, waits for the run's other lanes before tearing down", async () => {
+    const trials = app.get(TrialRunner);
+    const real = trials.run.bind(trials);
+    vi.spyOn(trials, 'run').mockImplementation(async (job, judge, signal) => {
+      if (job.task.slug === 'boom') throw new Error('lane exploded');
+      await sleep(300); // still working when the failing lane has already given up
+      return real(job, judge, signal);
+    });
+    const runId = await start({
+      tasks: ['boom', 'a', 'b'].map((slug) => ({ slug, prompt: 'SCENARIO:ok', scorers: exact391 })),
+      configs: [{ slug: 'haiku' }],
+    });
+    const run = await waitForRun(app, runId);
+    expect(run).toMatchObject({ status: 'failed', error: 'lane exploded' });
+    const rows = await prisma.trial.findMany({ where: { runId } });
+    const finished = await prisma.run.findUniqueOrThrow({ where: { id: runId } });
+    // The other lanes ran to the end, and the run was closed only after them.
+    expect(rows.filter((t) => t.status === 'passed')).toHaveLength(2);
+    for (const t of rows.filter((r) => r.finishedAt)) {
+      expect(finished.finishedAt!.getTime()).toBeGreaterThanOrEqual(t.finishedAt!.getTime());
     }
   });
 });

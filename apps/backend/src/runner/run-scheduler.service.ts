@@ -121,8 +121,18 @@ export class RunScheduler implements OnModuleInit {
         this.usingGateway += 1;
         joined = true;
         const version = await this.cli.version();
-        // One run at a time installs packages and writes the marker; the next one finds them done.
-        await this.root.prepare(snapshot.configs.map((c) => c.provider).filter(isProviderName), version);
+        const providers = snapshot.configs.map((c) => c.provider).filter(isProviderName);
+        if (this.usingGateway > 1) {
+          // Installing changes the shared eval root under the other runs' live trials, and can take
+          // minutes while holding this lock. Only a run that starts alone may install packages.
+          const missing = await this.root.missingExtras(providers, version);
+          if (missing.length > 0) {
+            throw new Error(
+              `This run needs the Hermes package(s) ${missing.join(', ')}, which can only be installed while no other run is in progress. Start it again once the other runs have finished.`,
+            );
+          }
+        }
+        await this.root.prepare(providers, version);
         return version;
       });
       await this.prisma.run.update({
@@ -137,7 +147,8 @@ export class RunScheduler implements OnModuleInit {
       });
       const lanes = buildLanes(runId, snapshot, trials);
       // Each lane waits for one of the shared trial slots; a cancel also stops the waiting.
-      await Promise.all(
+      // allSettled: teardown (which may sweep profiles) must never start while a lane still runs.
+      const settled = await Promise.allSettled(
         lanes.map(async (lane) => {
           if (!(await this.slots.acquire(runId, signal))) return;
           try {
@@ -147,6 +158,8 @@ export class RunScheduler implements OnModuleInit {
           }
         }),
       );
+      const failedLane = settled.find((r) => r.status === 'rejected');
+      if (failedLane) throw failedLane.reason;
       outcome = { status: signal.aborted ? 'cancelled' : 'completed' };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

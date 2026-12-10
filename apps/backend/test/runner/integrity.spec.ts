@@ -23,6 +23,14 @@ const result = (output: string): HermesEvent => ({
 const check = (events: HermesEvent[]) => findIntegrityViolation(events, [repo, root], [ownProfile]);
 
 describe('findIntegrityViolation', () => {
+  it('allows only the own profile itself, not another one whose name starts the same way', () => {
+    const lane = `${root}/profiles/s-run-c0-r1`;
+    const lanes = (path: string) => findIntegrityViolation([use({ path })], [root], [lane]);
+    expect(lanes(`${lane}/memories/MEMORY.md`)).toBeNull();
+    expect(lanes(lane)).toBeNull();
+    expect(lanes(`${root}/profiles/s-run-c0-r10/memories/MEMORY.md`)).toContain('s-run-c0-r10');
+  });
+
   it('flags reading a task file from the repository', () => {
     expect(check([use({ path: `${repo}/tasks/core/arithmetic/task.yaml` })])).toContain(
       'tasks/core/arithmetic/task.yaml',

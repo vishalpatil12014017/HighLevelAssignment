@@ -53,22 +53,33 @@ export class HermesRootService {
    * (observed in the Step 4 live run). A marker file skips work already done for this version.
    */
   async prepare(providers: ProviderName[], hermesVersion: string | null): Promise<void> {
-    const extras = [
-      ...new Set(providers.map((p) => PROVIDERS[p].hermesExtra).filter((x): x is NonNullable<typeof x> => x !== null)),
-    ];
-    if (extras.length === 0) return;
-    const markerFile = path.join(this.root, '.evals-prepared.json');
-    const marker = await readMarker(markerFile);
+    const missing = await this.missingExtras(providers, hermesVersion);
+    if (missing.length === 0) return;
+    const marker = await readMarker(this.markerFile);
     const done = new Set<string>(marker?.version === hermesVersion ? marker.extras : []);
-    for (const extra of extras) {
-      if (done.has(extra)) continue;
+    for (const extra of missing) {
       if (!(await this.cli.installExtra(extra))) {
         throw new Error(`Could not install the Hermes "${extra}" package (hermes pm install --extra ${extra})`);
       }
       done.add(extra);
     }
     const next: PreparedMarker = { version: hermesVersion, extras: [...done].sort() };
-    await writeFile(markerFile, `${JSON.stringify(next, null, 2)}\n`);
+    await writeFile(this.markerFile, `${JSON.stringify(next, null, 2)}\n`);
+  }
+
+  /** The Hermes packages these providers need that are not installed yet for this Hermes version. */
+  async missingExtras(providers: ProviderName[], hermesVersion: string | null): Promise<string[]> {
+    const extras = [
+      ...new Set(providers.map((p) => PROVIDERS[p].hermesExtra).filter((x): x is NonNullable<typeof x> => x !== null)),
+    ];
+    if (extras.length === 0) return [];
+    const marker = await readMarker(this.markerFile);
+    const done = new Set<string>(marker?.version === hermesVersion ? marker.extras : []);
+    return extras.filter((extra) => !done.has(extra));
+  }
+
+  private get markerFile(): string {
+    return path.join(this.root, '.evals-prepared.json');
   }
 
   /**
