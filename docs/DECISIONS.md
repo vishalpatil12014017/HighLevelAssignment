@@ -484,6 +484,30 @@ Each entry records what we chose, why, and what we rejected.
 - **Why:** whether a task is graded by a fixed rule or by another model changes how much to
   trust a difference on it, so a reader should see it without opening the task.
 
+## D74. A run can be downloaded as CSV tables or JSON
+- `GET /api/runs/:id/export?format=json` returns the report exactly as `/report` serves it, inside
+  an envelope with the run (status, partial, timestamps, Hermes version, error), the experiment
+  settings, the configs and the tasks. `?format=csv&table=trials|configs|comparisons|tasks`
+  returns one table per download; the run page has a button for JSON and the trials CSV, and
+  links for the other tables.
+- **A separate route:** `/report` stays the web app's inline JSON contract; the export adds
+  `Content-Disposition: attachment` with a file name made of the experiment, the run and the
+  table, and `-partial` when the run did not complete. Options are checked first (400 as JSON);
+  an unknown run is a 404.
+- **One table per file, no new dependency:** each CSV is tidy (one row per trial, config,
+  comparison, or task and config) and starts with the run's id, status, `partial` flag and Hermes
+  version, so a file stays self-describing on its own. Rates are fractions (0-1), costs USD,
+  durations milliseconds, at full precision; an empty cell means unknown (an unpriced trial, an
+  unfinished one), never zero. RFC 4180: CRLF line endings, quotes doubled, no byte-order mark.
+- **Formula-safe:** text that starts with `=`, `+`, `-`, `@`, `|` (after spaces), a tab or a CR
+  gets a leading `'`, so a task name or an error message cannot run as a formula when the file
+  is opened in a spreadsheet. Numbers are never changed.
+- **Shared safely:** prompts, fixtures and scorers are left out (scorers hold the expected
+  answers), and the home folder is replaced by `~` in errors. Trials and the report come from
+  one database read, so a finished run downloads byte for byte the same CSV every time.
+- **Why:** results need to go into a spreadsheet or a notebook, and a downloaded file needs
+  enough context to be cited and reproduced without the app.
+
 ## Assumptions
 - A1. The reviewer has an API key for at least one supported provider, or a local
   OpenAI-compatible server.

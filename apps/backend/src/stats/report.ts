@@ -51,9 +51,11 @@ export interface ReportTrial {
   scorerError: boolean;
 }
 
-const COUNTED: ReadonlySet<string> = new Set(['passed', 'failed', 'error', 'timeout']);
+/** Finished trial statuses; of these, all count toward the pass rate unless a scorer broke. */
+export const COUNTED: ReadonlySet<string> = new Set(['passed', 'failed', 'error', 'timeout']);
 
-function counts(trial: ReportTrial): boolean {
+/** Whether a trial counts toward the pass rate (the export's `counted` column uses the same rule). */
+export function counts(trial: Pick<ReportTrial, 'status' | 'scorerError'>): boolean {
   return COUNTED.has(trial.status) && !trial.scorerError;
 }
 

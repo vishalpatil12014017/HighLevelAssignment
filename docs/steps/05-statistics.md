@@ -5,6 +5,7 @@
   paired permutation test, minimum detectable difference, seeded random numbers).
 - `apps/backend/src/stats/report.ts` — turns a run's trials into a report.
 - `GET /api/runs/:id/report` — the report (types in `packages/shared/src/report.ts`).
+- `GET /api/runs/:id/export` — the report as a download: JSON, or one CSV table (`apps/backend/src/stats/export.ts`, D74).
 
 ## The method, step by step
 1. **Count the right trials.** `passed`, `failed`, `error` and `timeout` count; an error or timeout

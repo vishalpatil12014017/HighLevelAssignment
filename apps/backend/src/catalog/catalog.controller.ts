@@ -1,6 +1,6 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, NotFoundException, Param, Post } from '@nestjs/common';
 import { CreateConfigSchema, CreateExperimentSchema, CreateTaskSchema } from '@evals/shared';
-import { z } from 'zod';
+import { parse } from '../common/validate.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CatalogWriter } from './catalog-writer.service.js';
 import { CatalogService } from './catalog.service.js';
@@ -101,10 +101,4 @@ export class CatalogController {
   createExperiment(@Body() body: unknown) {
     return this.experiments.create(parse(CreateExperimentSchema, body, 'Invalid experiment'));
   }
-}
-
-function parse<S extends z.ZodType>(schema: S, body: unknown, message: string): z.output<S> {
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) throw new BadRequestException({ message, problems: [z.prettifyError(parsed.error)] });
-  return parsed.data;
 }

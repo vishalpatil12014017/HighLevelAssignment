@@ -330,4 +330,138 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
     await waitForRun(app, first.body.id);
     await api().post('/api/experiments/does-not-exist/runs').expect(404);
   });
+  describe('run export', () => {
+    /** A small RFC 4180 reader, to check that cells round-trip. */
+    const parseCsv = (text: string): string[][] => {
+      const rows: string[][] = [];
+      let row: string[] = [];
+      let cell = '';
+      let quoted = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i]!;
+        if (quoted) {
+          if (ch === '"' && text[i + 1] === '"') {
+            cell += '"';
+            i++;
+          } else if (ch === '"') quoted = false;
+          else cell += ch;
+        } else if (ch === '"') quoted = true;
+        else if (ch === ',') {
+          row.push(cell);
+          cell = '';
+        } else if (ch === '\r' && text[i + 1] === '\n') {
+          row.push(cell);
+          rows.push(row);
+          row = [];
+          cell = '';
+          i++;
+        } else cell += ch;
+      }
+      return rows;
+    };
+    const csv = (res: { text: string }) => {
+      const [header, ...rows] = parseCsv(res.text);
+      return rows.map((r) => Object.fromEntries(header!.map((h, i) => [h, r[i]])));
+    };
+    const exportOf = (id: string, query: string) => api().get(`/api/runs/${id}/export?${query}`);
+
+    it('downloads a finished run as CSV tables and as JSON that matches the report', async () => {
+      const run = await waitForRun(
+        app,
+        await startRun({
+          tasks: [
+            { slug: 'ok', prompt: 'SCENARIO:ok', scorers: exact391 },
+            { slug: 'crash', prompt: 'SCENARIO:crash', scorers: exact391 },
+          ],
+          configs: [
+            { slug: 'haiku', model: 'claude-haiku-5-5' },
+            { slug: 'sonnet', model: 'claude-sonnet-5-5' },
+          ],
+        }),
+      );
+      // A hostile task name, as a user could type it, must reach the CSV as harmless text.
+      const stored = await prisma.run.findUniqueOrThrow({ where: { id: run.id } });
+      const snapshot = stored.snapshot as { tasks: Array<{ slug: string; name: string }> };
+      snapshot.tasks.find((t) => t.slug === 'ok')!.name = '=HYPERLINK("http://x","y"), "quoted"';
+      await prisma.run.update({ where: { id: run.id }, data: { snapshot } });
+
+      const res = await exportOf(run.id, 'format=csv&table=trials').expect(200);
+      expect(res.headers['content-type']).toBe('text/csv; charset=utf-8');
+      expect(res.headers['content-disposition']).toBe(`attachment; filename="test-experiment-${run.id}-trials.csv"`);
+      expect(res.text.endsWith('\r\n')).toBe(true);
+      const rows = csv(res);
+      expect(rows).toHaveLength(4);
+      expect(rows.map((r) => [r.task_slug, r.config_label, r.status])).toEqual([
+        ['ok', 'A', 'passed'],
+        ['ok', 'B', 'passed'],
+        ['crash', 'A', 'error'],
+        ['crash', 'B', 'error'],
+      ]);
+      expect(rows[0]).toMatchObject({ run_id: run.id, run_status: 'completed', partial: 'false', counted: 'true' });
+      expect(rows[0]!.task_name).toBe('\'=HYPERLINK("http://x","y"), "quoted"');
+      expect(rows[2]!.error).toContain('boom: model unavailable');
+      expect((await exportOf(run.id, 'format=csv&table=trials')).text).toBe(res.text); // byte-identical
+
+      const report = (await api().get(`/api/runs/${run.id}/report`).expect(200)).body;
+      const configs = csv(await exportOf(run.id, 'format=csv&table=configs').expect(200));
+      expect(configs.map((c) => Number(c.pass_rate))).toEqual(
+        report.configs.map((c: { passRate: number }) => c.passRate),
+      );
+      const comparisons = csv(await exportOf(run.id, 'format=csv&table=comparisons').expect(200));
+      expect(comparisons).toHaveLength(1);
+      expect(comparisons[0]).toMatchObject({ baseline: 'A', candidate: 'B', verdict: report.comparisons[0].verdict });
+      expect(csv(await exportOf(run.id, 'format=csv&table=tasks').expect(200))).toHaveLength(2 * 2);
+
+      const json = await exportOf(run.id, 'format=json').expect(200);
+      expect(json.headers['content-type']).toBe('application/json; charset=utf-8');
+      expect(json.headers['content-disposition']).toBe(`attachment; filename="test-experiment-${run.id}-report.json"`);
+      expect(json.body.report).toEqual(report);
+      expect(json.body.run).toMatchObject({ id: run.id, partial: false, hermesVersion: 'Hermes Agent v0.0.0-fake' });
+      expect(JSON.stringify(json.body)).not.toContain('SCENARIO:'); // no prompts
+      expect((await exportOf(run.id, '').expect(200)).headers['content-type']).toContain('application/json'); // default
+
+      // The report endpoint is unchanged: inline JSON, not a download.
+      expect((await api().get(`/api/runs/${run.id}/report`)).headers['content-disposition']).toBeUndefined();
+    });
+
+    it('refuses bad options before looking up the run, and keeps errors as JSON', async () => {
+      const run = await waitForRun(
+        app,
+        await startRun({
+          tasks: [{ slug: 'ok', prompt: 'SCENARIO:ok', scorers: exact391 }],
+          configs: [{ slug: 'haiku' }],
+        }),
+      );
+      for (const query of ['format=xlsx', 'format=csv&table=bogus', 'format=csv&format=json', 'format=']) {
+        const res = await exportOf(run.id, query).expect(400);
+        expect(res.body.message).toBe('Invalid export options');
+        expect(res.headers['content-disposition']).toBeUndefined();
+      }
+      const missing = await exportOf('no-such-run', 'format=csv').expect(404);
+      expect(missing.headers['content-type']).toContain('application/json');
+      expect(missing.headers['content-disposition']).toBeUndefined();
+      await exportOf('no-such-run', 'format=xlsx').expect(400);
+    });
+
+    it('marks an export of a run in progress as partial, with unfinished trials left empty', async () => {
+      const runId = await startRun({
+        tasks: [{ slug: 'hang', prompt: 'SCENARIO:hang', timeoutSec: 60, scorers: exact391 }],
+        configs: [{ slug: 'haiku' }],
+        trialsPerTask: 3,
+      });
+      const res = await exportOf(runId, 'format=csv&table=trials').expect(200);
+      expect(res.headers['content-disposition']).toContain('-partial-trials.csv');
+      const rows = csv(res);
+      expect(rows).toHaveLength(3);
+      for (const row of rows) {
+        expect(row).toMatchObject({
+          partial: 'true',
+          passed: '',
+          score: '',
+          counted: 'false',
+          excluded_reason: 'unfinished',
+        });
+      }
+    });
+  });
 });

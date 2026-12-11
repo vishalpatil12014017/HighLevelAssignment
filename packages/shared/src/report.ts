@@ -1,5 +1,5 @@
 import type { ScorerType } from './scorers.js';
-import type { TrialStatus } from './runs.js';
+import type { ModelPrice, SnapshotConfig, SnapshotTask, TrialStatus } from './runs.js';
 
 export type Verdict = 'better' | 'worse' | 'no_significant_difference' | 'insufficient_data';
 
@@ -93,4 +93,46 @@ export interface RunReport {
   tasks: TaskRow[];
   /** Empty when no task in the run has a difficulty label. */
   byDifficulty: DifficultyRow[];
+}
+
+export const EXPORT_FORMATS = ['json', 'csv'] as const;
+export type ExportFormat = (typeof EXPORT_FORMATS)[number];
+/** The CSV tables of a run export, one per download. */
+export const EXPORT_TABLES = ['trials', 'configs', 'comparisons', 'tasks'] as const;
+export type ExportTable = (typeof EXPORT_TABLES)[number];
+
+/**
+ * A run export as JSON: the report unchanged, plus what is needed to reproduce and cite it.
+ * Task prompts, fixtures and scorers are left out: scorers hold the expected answers.
+ */
+export interface RunExport {
+  exportVersion: 1;
+  /** The only field that changes between two exports of a finished run. */
+  exportedAt: string;
+  run: {
+    id: string;
+    status: string;
+    partial: boolean;
+    createdAt: string;
+    startedAt: string | null;
+    finishedAt: string | null;
+    hermesVersion: string | null;
+    error: string | null;
+  };
+  experiment: {
+    name: string;
+    trialsPerTask: number;
+    profileScope: string;
+    judge: { provider: string; model: string; price: ModelPrice | null };
+  };
+  configs: Array<
+    Pick<
+      SnapshotConfig,
+      'label' | 'name' | 'provider' | 'model' | 'toolsets' | 'skills' | 'memoryEnabled' | 'settings'
+    > & {
+      price: ModelPrice | null;
+    }
+  >;
+  tasks: Array<Pick<SnapshotTask, 'slug' | 'name' | 'position' | 'timeoutSec'> & { difficulty: string | null }>;
+  report: RunReport;
 }

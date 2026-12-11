@@ -1,17 +1,28 @@
-import { Controller, Get, HttpCode, type MessageEvent, Param, Post, Query, Sse } from '@nestjs/common';
+import { Controller, Get, HttpCode, type MessageEvent, Param, Post, Query, Sse, StreamableFile } from '@nestjs/common';
+import { EXPORT_FORMATS, EXPORT_TABLES } from '@evals/shared';
 import { defer, interval, map, merge, of, switchMap, takeWhile, type Observable } from 'rxjs';
+import { z } from 'zod';
+import { parse } from '../common/validate.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { ExportService } from '../stats/export.service.js';
 import { ReportService } from '../stats/report.service.js';
 import { FINISHED_RUN_STATUSES, RunEventsService } from './run-events.service.js';
 import { RunsService } from './runs.service.js';
 
 const HEARTBEAT_MS = 15_000;
 
+/** `table` only matters for CSV; JSON is the whole export. */
+const ExportQuerySchema = z.object({
+  format: z.enum(EXPORT_FORMATS).default('json'),
+  table: z.enum(EXPORT_TABLES).default('trials'),
+});
+
 @Controller()
 export class RunsController {
   constructor(
     private readonly runs: RunsService,
     private readonly reports: ReportService,
+    private readonly exports: ExportService,
     private readonly events: RunEventsService,
     private readonly prisma: PrismaService,
   ) {}
@@ -44,6 +55,21 @@ export class RunsController {
   @Get('runs/:id/report')
   report(@Param('id') id: string) {
     return this.reports.forRun(id);
+  }
+
+  /**
+   * Downloads a run: `?format=json` (the report with run and experiment context) or
+   * `?format=csv&table=trials|configs|comparisons|tasks`. Options are checked before the run is
+   * looked up, so bad options are a 400 even for an unknown run; errors stay JSON.
+   */
+  @Get('runs/:id/export')
+  async export(@Param('id') id: string, @Query() query: unknown): Promise<StreamableFile> {
+    const options = parse(ExportQuerySchema, query, 'Invalid export options');
+    const file = await this.exports.build(id, options);
+    return new StreamableFile(Buffer.from(file.body, 'utf8'), {
+      type: file.contentType,
+      disposition: `attachment; filename="${file.filename}"`,
+    });
   }
 
   /** Starts a run of an experiment. Returns immediately; poll GET /runs/:id for progress. */

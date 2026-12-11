@@ -114,6 +114,12 @@ limit says what it means, what is done about it now, and what would fix it. Deci
 - **Each run is analysed on its own.** Repetitions from two runs of the same experiment cannot be
   pooled into one report.
 
+- **CSV in spreadsheets** (D74). Text that looks like a formula is shown with a leading `'`;
+  text that looks like a number or a date (a task slug like `3-4`) may still be converted by the
+  spreadsheet. There is no byte-order mark, so an old Excel on Windows can show accented names
+  wrongly; pandas and current spreadsheets read the files as UTF-8.
+  - *Fix:* an optional `?bom=1` for Excel, or an xlsx export.
+
 ## What we would do next
 
 In order of value:

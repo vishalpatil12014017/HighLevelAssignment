@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Square } from '@lucide/vue';
+import { Download, Square } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { useCancelRun, useExperiment, useRun, useRunReport } from '@/api/queries';
 import CiScale from '@/components/charts/CiScale.vue';
@@ -25,6 +25,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useRunStream } from '@/composables/useRunStream';
+import { EXTRA_TABLES, exportUrl } from '@/lib/export';
 import { dateTime, duration, pct, points, pValue, usd } from '@/lib/format';
 import { STATUS } from '@/lib/status';
 
@@ -89,23 +90,39 @@ async function confirmCancel(): Promise<void> {
           <span v-if="run.data.value.hermesVersion"> · {{ run.data.value.hermesVersion }}</span>
         </p>
       </div>
-      <Dialog v-if="inProgress" v-model:open="cancelOpen">
-        <DialogTrigger as-child
-          ><Button variant="outline"><Square /> Cancel run</Button></DialogTrigger
-        >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Cancel this run?</DialogTitle>
-            <DialogDescription
-              >Running trials are stopped and queued ones are skipped. Finished trials are kept.</DialogDescription
+      <div class="flex flex-col items-end gap-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <Button as="a" variant="outline" :href="exportUrl(id, 'json')" download><Download /> JSON</Button>
+          <Button as="a" variant="outline" :href="exportUrl(id, 'csv')" download><Download /> Trials CSV</Button>
+          <Dialog v-if="inProgress" v-model:open="cancelOpen">
+            <DialogTrigger as-child
+              ><Button variant="outline"><Square /> Cancel run</Button></DialogTrigger
             >
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose as-child><Button variant="outline">Keep running</Button></DialogClose>
-            <Button variant="destructive" :disabled="cancel.isPending.value" @click="confirmCancel">Cancel run</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Cancel this run?</DialogTitle>
+                <DialogDescription
+                  >Running trials are stopped and queued ones are skipped. Finished trials are kept.</DialogDescription
+                >
+              </DialogHeader>
+              <DialogFooter>
+                <DialogClose as-child><Button variant="outline">Keep running</Button></DialogClose>
+                <Button variant="destructive" :disabled="cancel.isPending.value" @click="confirmCancel"
+                  >Cancel run</Button
+                >
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </div>
+        <p class="text-xs text-muted-foreground">
+          Also as CSV:
+          <template v-for="(t, i) in EXTRA_TABLES" :key="t.table"
+            >{{ i ? ' · ' : ' '
+            }}<a :href="exportUrl(id, 'csv', t.table)" download class="hover:underline">{{ t.label }}</a></template
+          >
+        </p>
+        <p v-if="inProgress" class="text-xs text-muted-foreground">Downloads hold the trials finished so far.</p>
+      </div>
     </div>
     <ProblemsAlert :error="cancel.error.value" />
     <p v-if="run.data.value.error" class="text-sm" style="color: var(--status-critical)">{{ run.data.value.error }}</p>

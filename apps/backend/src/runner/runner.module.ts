@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ProvidersModule } from '../providers/providers.module.js';
 import { ScoringModule } from '../scoring/scoring.module.js';
+import { ExportService } from '../stats/export.service.js';
 import { ReportService } from '../stats/report.service.js';
 import { HermesCli } from './hermes/hermes-cli.js';
 import { HermesRootService } from './hermes/hermes-root.service.js';
@@ -22,6 +23,7 @@ import { TrialRunner } from './trial-runner.service.js';
     RunScheduler,
     RunsService,
     ReportService,
+    ExportService,
     RunEventsService,
   ],
 })
