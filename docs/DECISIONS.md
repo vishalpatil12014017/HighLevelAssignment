@@ -491,20 +491,28 @@ Each entry records what we chose, why, and what we rejected.
   (exact, regex, tool use), then file and command checks in task order (a command may write a
   file a later check reads), the judge last. Once a required check that is not a judge has
   failed, the trial cannot pass, so a flagged judge is not called: its row says "Not run",
-  with `details.skipped`, and costs nothing.
-- **Pass/fail never changes**, so pass rates and verdicts do not either. **The score is the mean
-  of the checks that ran:** a skipped judge is left out rather than counted as 0, because it
-  gave no grade. Results and stored score rows keep the task's order.
-- **What does not skip a judge:** a failed optional check, a scorer that broke (`scorerError`:
-  not evidence about the agent, and the trial is excluded anyway), and another judge. Commands
+  with `details.skipped` and the first check that failed in the order they ran, and costs
+  nothing.
+- **A trial's pass/fail never changes.** **Its score is the mean of the checks that ran:** a
+  skipped judge is left out rather than counted as 0, because it gave no grade. Results and
+  stored score rows keep the task's order (rows are stamped one millisecond apart).
+- **One case changes a pass rate:** if the judge service is down, a judge that runs on a failed
+  trial errors, and the trial is excluded as a scorer error; a skipped judge is never called, so
+  the same trial is counted as the failure it is. The flagged result does not depend on an
+  unrelated outage.
+- **What does not skip a judge:** a failed optional check, a scorer that broke (`scorerError`,
+  or a command that could not start: no evidence about the agent), and another judge. Commands
   are run, not skipped: their test output is the best diagnostic of a failed coding trial.
-- The report counts skipped judges per configuration (`judgesSkipped`), and the method text
-  says that they are not in the score. The flag is set in YAML or through the API.
-- **Why:** a judge call costs about ten times a cheap agent trial, and on a trial that has
-  already failed it only moves the score.
-- **Trade-off:** a trial that fails its required check also loses the judge's partial credit, so
-  a configuration that fails such checks more often gets a lower mean score; `scoreDiff` across
-  runs with and without the flag is not comparable.
+- The report counts, per configuration, the counted trials with a judge skipped
+  (`judgesSkipped`), and the method text says that skipped judges are not in the score.
+- The flag is set in YAML or through the API; the web form cannot set it, and a misspelled key
+  is ignored (the judge then runs). The first catalog sync after this change reports tasks with
+  a judge as updated, because their parsed definition gains the default.
+- **Why:** a judge call costs from about three times (a Nano trial) to ten times (a Haiku trial)
+  a cheap agent trial, and on a trial that has already failed it only moves the score.
+- **Trade-off:** a failed trial's score moves up or down, depending on whether the judge would
+  have graded it above or below its other checks; scores, mean scores and `scoreDiff` are
+  comparable only between runs with the same flag setting.
 
 ## Assumptions
 - A1. The reviewer has an API key for at least one supported provider, or a local

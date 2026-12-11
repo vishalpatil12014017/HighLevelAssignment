@@ -42,7 +42,7 @@ export function scoreCommand(def: ScorerOf<'command'>, outcome: TrialOutcome): P
 
     child.on('error', (err) => {
       clearTimeout(timer);
-      resolve(check(false, `Could not start the command: ${err.message}`));
+      resolve(check(false, `Could not start the command: ${err.message}`, { startFailed: true }));
     });
 
     child.on('close', (code, signal) => {

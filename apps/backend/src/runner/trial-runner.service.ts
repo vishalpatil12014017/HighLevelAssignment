@@ -111,9 +111,12 @@ export class TrialRunner {
       cacheWrite: r?.tokens.cache_write ?? 0,
     };
     const status = trialStatus(execution, verdict, violation);
+    const savedAt = Date.now();
     await this.prisma.$transaction([
       this.prisma.score.createMany({
-        data: verdict.results.map((s) => ({
+        // One millisecond apart, so reading them back by createdAt keeps the task's order.
+        data: verdict.results.map((s, i) => ({
+          createdAt: new Date(savedAt + i),
           trialId: job.trialId,
           scorer: s.scorer,
           name: s.name,

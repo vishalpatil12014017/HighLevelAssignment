@@ -102,7 +102,6 @@ describe('pricing', () => {
       value: 0,
       reason: 'Not run',
       details: { skipped: true, skippedAfter: 'exact' },
-      skipped: true,
     };
     expect(judgeCost([skipped], { provider: 'anthropic', model: 'claude-sonnet-5-5', price: null })).toBe(0);
   });

@@ -9,9 +9,8 @@ export const ScoreResultSchema = z.object({
   passed: z.boolean(),
   value: z.number().min(0).max(1),
   reason: z.string(),
+  /** `skipped: true` marks a judge that was not run because a required check failed (D75). */
   details: z.record(z.string(), z.unknown()).optional(),
-  /** Not run (a judge skipped because a required check failed); stored as `details.skipped`. */
-  skipped: z.boolean().optional(),
 });
 
 export type ScoreResult = z.output<typeof ScoreResultSchema>;

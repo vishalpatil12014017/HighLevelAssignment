@@ -72,7 +72,9 @@ limit says what it means, what is done about it now, and what would fix it. Deci
     models tend to rate their own style higher. This affects the 3 writing tasks of 15.
   - A judge sees source material only when a task lists it as a reference file (D57).
   - A judge skipped by short-circuit gives no grade (D75), so scores of tasks that use the flag
-    are not comparable with runs made without it. No task in the shipped suites uses it yet.
+    are not comparable with runs made without it, and a failed trial whose judge would have
+    errored is counted instead of excluded. The flag is YAML/API only, and a misspelled key is
+    ignored. No task in the shipped suites uses it yet.
   - *Fix:* a judge from a third vendor, and grading each answer more than once.
 
 - **Costs are estimates.** They are computed from the token counts Hermes reports, not from

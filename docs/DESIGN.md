@@ -86,7 +86,7 @@ Experiment ─< ExperimentConfig >─────────────┘   (
      process group, with a filtered environment;
    - store every event as it arrives and notify the UI (D43);
    - kill it if it runs past the task's time limit plus a grace period.
-6. **Score.** Every scorer runs, cheapest first, and the trial passes when all required scorers
+6. **Score.** Scorers run cheapest first, and the trial passes when all required scorers
    pass (D22). A judge marked `skipIfRequiredFails` is skipped once a required check has failed
    (D75). Scorer failures are recorded, not thrown (D26).
 7. **Check integrity.** If the agent's tool calls or results touched the evaluation's own files

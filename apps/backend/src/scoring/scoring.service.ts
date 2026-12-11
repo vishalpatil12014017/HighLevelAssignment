@@ -23,7 +23,7 @@ export class ScoringService {
     const order = scorers
       .map((def, index) => ({ def, index }))
       .sort((a, b) => tier(a.def) - tier(b.def) || a.index - b.index);
-    /** The first required check (not a judge) that failed: the trial cannot pass any more. */
+    /** The first required check (not a judge) to fail, in the order they run: the trial cannot pass any more. */
     let failedRequired: string | undefined;
     for (const { def, index } of order) {
       const name = def.name ?? def.type;
@@ -36,7 +36,6 @@ export class ScoringService {
           value: 0,
           reason: `Not run: the required check "${failedRequired}" already failed, so the trial cannot pass.`,
           details: { skipped: true, skippedAfter: failedRequired },
-          skipped: true,
         };
         continue;
       }
@@ -48,7 +47,7 @@ export class ScoringService {
         result = { passed: false, value: 0, reason: `Scorer error: ${message}`, details: { scorerError: true } };
       }
       results[index] = { scorer: def.type, name, required: def.required, ...result };
-      if (def.required && def.type !== 'llm_judge' && !result.passed && result.details?.scorerError !== true) {
+      if (def.required && def.type !== 'llm_judge' && !result.passed && !brokeDown(result)) {
         failedRequired ??= name;
       }
     }
@@ -73,6 +72,11 @@ export class ScoringService {
   }
 }
 
+/** The scorer could not check anything (it threw, or its command did not start): no evidence about the agent. */
+function brokeDown(result: ScoreCheck): boolean {
+  return result.details?.scorerError === true || result.details?.startFailed === true;
+}
+
 /**
  * When a scorer runs: checks that read only the answer and the events first, then file and
  * command checks (in task order: a command may write a file a later check reads), the judge last.
@@ -89,7 +93,7 @@ function tier(def: ScorerDefinition): number {
 export function combineResults(results: ScoreResult[]): TrialVerdict {
   const required = results.filter((r) => r.required);
   const passed = required.length > 0 && required.every((r) => r.passed);
-  const ran = results.filter((r) => !r.skipped);
+  const ran = results.filter((r) => r.details?.skipped !== true);
   const score = ran.length ? ran.reduce((sum, r) => sum + r.value, 0) / ran.length : 0;
   return { passed, score, results };
 }

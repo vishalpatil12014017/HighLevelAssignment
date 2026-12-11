@@ -36,7 +36,7 @@ export interface ConfigSummary {
   passRateCi: Interval | null;
   meanScore: number | null;
   cost: { agentUsd: number; judgeUsd: number; perTrialUsd: number | null; unpricedTrials: number };
-  /** Finished trials whose judge was skipped because a required check had failed (not in their score). */
+  /** Counted trials with a judge skipped because a required check had failed (not in their score). */
   judgesSkipped: number;
   medianDurationMs: number | null;
 }

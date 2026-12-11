@@ -80,7 +80,6 @@ describe('ScoringService short-circuit (skipIfRequiredFails)', () => {
       scorer: 'llm_judge',
       passed: false,
       value: 0,
-      skipped: true,
       details: { skipped: true, skippedAfter: 'exact' },
     });
     expect(verdict.results[1]!.reason).toContain('"exact" already failed');
@@ -108,24 +107,65 @@ describe('ScoringService short-circuit (skipIfRequiredFails)', () => {
   });
 
   it('never changes whether a trial passes', async () => {
-    for (const answer of ['391', '1', 'x']) {
-      for (const lists of [
+    const workspaceDir = mkdtempSync(path.join(tmpdir(), 'evals-gate-'));
+    try {
+      const tool = (required: boolean) => scorer({ type: 'tool_call', tool: 'write_file', required });
+      const command = (required: boolean) => scorer({ type: 'command', run: 'test -f out.txt', required });
+      const file = (required: boolean) => scorer({ type: 'file', path: 'marker.txt', required });
+      const lists = [
         [exact(), regex(true)],
         [exact(), regex(false)],
         [exact(false), regex(true)],
-      ]) {
-        const on = await judged().service.scoreTrial([...lists, judge(true)], outcome({ finalText: answer }), ctx);
-        const off = await judged().service.scoreTrial([...lists, judge(false)], outcome({ finalText: answer }), ctx);
-        expect(on.passed, `${answer} ${lists.map((s) => s.required).join()}`).toBe(off.passed);
+        [tool(true), exact()],
+        [command(true), exact(false)],
+        [file(true), command(false), exact()],
+      ];
+      for (const answer of ['391', '1', 'x']) {
+        for (const list of lists) {
+          for (const judgeRequired of [true, false]) {
+            const run = (flag: boolean) =>
+              judged().service.scoreTrial(
+                [...list, judge(flag, judgeRequired)],
+                outcome({ finalText: answer, workspaceDir }),
+                ctx,
+              );
+            const [on, off] = [await run(true), await run(false)];
+            expect(on.passed, `${answer} ${list.map((s) => `${s.type}:${s.required}`).join()} ${judgeRequired}`).toBe(
+              off.passed,
+            );
+          }
+        }
       }
+    } finally {
+      rmSync(workspaceDir, { recursive: true, force: true });
     }
+  });
+
+  it('counts a gated trial instead of excluding it when the judge is down (the judge is never called)', async () => {
+    const down = new ScoringService(new LlmJudgeScorer(failingFactory));
+    const off = await down.scoreTrial([exact(), judge(false)], outcome({ finalText: '1' }), ctx);
+    const on = await down.scoreTrial([exact(), judge(true)], outcome({ finalText: '1' }), ctx);
+    expect(off.results[1]!.details).toMatchObject({ scorerError: true }); // excluded from the report
+    expect(on.results[1]!.details).toEqual({ skipped: true, skippedAfter: 'exact' }); // counted as a failure
+    expect([on.passed, off.passed]).toEqual([false, false]);
+  });
+
+  it('does not skip when a required command could not even start', async () => {
+    const { calls, service } = judged();
+    const verdict = await service.scoreTrial(
+      [scorer({ type: 'command', run: 'true' }), judge()],
+      outcome({ finalText: '391', workspaceDir: '/nonexistent/workspace' }),
+      ctx,
+    );
+    expect(verdict.results[0]!.details).toMatchObject({ startFailed: true });
+    expect(calls.n).toBe(1);
   });
 
   it('keeps the results in task order when the judge is listed first', async () => {
     const { service } = judged();
     const verdict = await service.scoreTrial([judge(), regex(), exact()], outcome({ finalText: '1' }), ctx);
     expect(verdict.results.map((r) => r.scorer)).toEqual(['llm_judge', 'regex', 'exact']);
-    expect(verdict.results[0]!.skipped).toBe(true); // the exact check ran first, though listed last
+    expect(verdict.results[0]!.details?.skipped).toBe(true); // the exact check ran first, though listed last
   });
 
   it('does not skip for a failed optional check or a broken scorer', async () => {
@@ -133,7 +173,7 @@ describe('ScoringService short-circuit (skipIfRequiredFails)', () => {
     const never = scorer({ type: 'regex', pattern: '^nope$', required: false });
     const verdict = await optional.service.scoreTrial([exact(), never, judge()], outcome({ finalText: '391' }), ctx);
     expect(optional.calls.n).toBe(1);
-    expect(verdict.results[2]!.skipped).toBeUndefined();
+    expect(verdict.results[2]!.details?.skipped).toBeUndefined();
 
     // A required check that throws is a scorer error, not evidence about the agent: no skip.
     const broken = judged();
@@ -159,6 +199,24 @@ describe('ScoringService short-circuit (skipIfRequiredFails)', () => {
       );
       expect(calls.n).toBe(0);
       expect(JSON.stringify(verdict.results[0]!.details)).toContain('failing tests');
+    } finally {
+      rmSync(workspaceDir, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps file and command checks in task order, so a file check before a command sees the workspace as it was', async () => {
+    const { service } = judged();
+    const workspaceDir = mkdtempSync(path.join(tmpdir(), 'evals-gate-'));
+    try {
+      const verdict = await service.scoreTrial(
+        [
+          scorer({ type: 'file', path: 'out.txt', equals: 'hi' }),
+          scorer({ type: 'command', run: 'echo hi > out.txt' }),
+        ],
+        outcome({ workspaceDir }),
+        ctx,
+      );
+      expect(verdict.results.map((r) => r.passed)).toEqual([false, true]);
     } finally {
       rmSync(workspaceDir, { recursive: true, force: true });
     }

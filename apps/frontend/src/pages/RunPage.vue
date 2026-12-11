@@ -226,7 +226,7 @@ async function confirmCancel(): Promise<void> {
                 <TableCell class="text-right tabular-nums"
                   >{{ c.meanScore === null ? '—' : c.meanScore.toFixed(2)
                   }}<span v-if="c.judgesSkipped" class="block text-xs text-muted-foreground"
-                    >{{ c.judgesSkipped }} judge skipped</span
+                    >{{ c.judgesSkipped }} {{ c.judgesSkipped === 1 ? 'trial' : 'trials' }} with judge skipped</span
                   ></TableCell
                 >
                 <TableCell class="text-right tabular-nums"

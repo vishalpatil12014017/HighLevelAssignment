@@ -173,7 +173,7 @@ function summarizeConfig(config: RunSnapshot['configs'][number], trials: ReportT
       perTrialUsd: finished.length ? (agentUsd + judgeUsd) / finished.length : null,
       unpricedTrials: finished.filter((t) => t.costUsd === null).length,
     },
-    judgesSkipped: finished.filter((t) => t.judgeSkipped).length,
+    judgesSkipped: counted.filter((t) => t.judgeSkipped).length,
     medianDurationMs: median(finished.map((t) => t.durationMs).filter((d): d is number => d !== null)),
   };
 }
