@@ -77,7 +77,7 @@ const pretty = (value: unknown): string => JSON.stringify(value, null, 2);
     <Tabs default-value="checks">
       <TabsList>
         <TabsTrigger value="checks">Checks ({{ t.scores.length }})</TabsTrigger>
-        <TabsTrigger value="timeline">Timeline ({{ t.events.length }})</TabsTrigger>
+        <TabsTrigger value="timeline">Timeline ({{ t.events.filter((e) => e.type !== 'stderr').length }})</TabsTrigger>
         <TabsTrigger value="answer">Final answer</TabsTrigger>
         <TabsTrigger value="task">Task</TabsTrigger>
       </TabsList>

@@ -74,7 +74,7 @@ const resultTokens = (p: Record<string, unknown>) => p.tokens as { input: number
     Show stderr ({{ lines(stderrLines) }}{{ stderrDropped ? `, ${stderrDropped} more not stored` : '' }})
   </label>
   <ol class="space-y-3" aria-label="Event timeline">
-    <li v-if="rows.length === 0" class="text-sm text-muted-foreground">No events yet.</li>
+    <li v-if="events.length === 0" class="text-sm text-muted-foreground">No events yet.</li>
     <li v-for="row in rows" :key="row.key" class="flex gap-3">
       <div class="flex w-16 shrink-0 flex-col items-end pt-0.5 text-xs text-muted-foreground tabular-nums">
         +{{ duration(row.offsetMs) }}

@@ -174,4 +174,92 @@ describe('TrialExecutor stderr', { timeout: 30_000 }, () => {
       'result',
     ]);
   });
+
+  it('masks a key cut at the start of the error tail, so no part of it reaches the error', async () => {
+    const { execution } = await run('tail_leak');
+    expect(execution.result).toBeUndefined();
+    expect(execution.stderrTail).not.toContain('0123');
+    expect(execution.stderrTail).not.toContain('stderr');
+    expect(execution.stderrTail).toContain('zzzz');
+  });
+
+  it('stops Hermes and fails the trial when an event cannot be stored, without an unhandled rejection', async () => {
+    const lines: OutputLine[] = [];
+    const started = Date.now();
+    const job: TrialJob = {
+      runId: 'run',
+      trialId: `trial-${Math.random().toString(36).slice(2)}`,
+      task: {
+        id: 't',
+        slug: 'hang',
+        name: 'hang',
+        position: 0,
+        prompt: 'SCENARIO:hang',
+        timeoutSec: 30,
+        fixtures: [],
+        scorers: [] as never,
+      },
+      config: {
+        id: 'c',
+        slug: 'c',
+        name: 'c',
+        label: 'A',
+        provider: 'anthropic',
+        model: 'claude-haiku-5-5',
+        toolsets: [],
+        skills: [],
+        memoryEnabled: false,
+        settings: {},
+      },
+      repetition: 1,
+      profileName: 't-test',
+      ownsProfile: true,
+    };
+    const store = async (line: OutputLine) => {
+      lines.push(line);
+      throw new Error('disk full');
+    };
+    await expect(executor.execute(job, store, new AbortController().signal)).rejects.toThrow('disk full');
+    expect(Date.now() - started).toBeLessThan(10_000); // Hermes was stopped, not left to the 30 s timeout
+    expect(lines).toHaveLength(1); // nothing else is stored after the first failure
+  });
+
+  it('stores nothing more after the first failed store, however much Hermes still prints', async () => {
+    let calls = 0;
+    const job: TrialJob = {
+      runId: 'run',
+      trialId: `trial-${Math.random().toString(36).slice(2)}`,
+      task: {
+        id: 't',
+        slug: 'noisy',
+        name: 'noisy',
+        position: 0,
+        prompt: 'SCENARIO:noisy',
+        timeoutSec: 30,
+        fixtures: [],
+        scorers: [] as never,
+      },
+      config: {
+        id: 'c',
+        slug: 'c',
+        name: 'c',
+        label: 'A',
+        provider: 'anthropic',
+        model: 'claude-haiku-5-5',
+        toolsets: [],
+        skills: [],
+        memoryEnabled: false,
+        settings: {},
+      },
+      repetition: 1,
+      profileName: 't-test',
+      ownsProfile: true,
+    };
+    const store = async () => {
+      calls++;
+      throw new Error('disk full');
+    };
+    await expect(executor.execute(job, store, new AbortController().signal)).rejects.toThrow('disk full');
+    expect(calls).toBe(1);
+  });
 });

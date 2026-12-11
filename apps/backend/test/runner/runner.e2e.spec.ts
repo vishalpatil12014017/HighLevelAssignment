@@ -389,6 +389,37 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
       expect(stderrOf(crash).map((e) => e.payload.text)).toEqual(['boom: model unavailable']);
     });
 
+    it('masks the provider key in the agent output and in the integrity message', async () => {
+      const run = await waitForRun(
+        app,
+        await startRun({
+          tasks: [
+            {
+              slug: 'env_leak',
+              prompt: `SCENARIO:env_leak SNOOP:${path.join(REPO_ROOT, '.env')}`,
+              scorers: exact391, // its reason quotes the final answer
+            },
+          ],
+          configs: [{ slug: 'haiku' }],
+        }),
+      );
+      const trial = run.trials[0]!;
+      expect(trial.status).toBe('invalid');
+      expect(trial.error).toContain('Integrity');
+      expect(trial.error).toContain('ANTHROPIC_API_KEY=[redacted]');
+      const detail = await trialDetail(trial.id);
+      expect(JSON.stringify(detail)).not.toContain('test-anthropic-key');
+      expect(JSON.stringify(await api().get(`/api/runs/${run.id}`).expect(200))).not.toContain('test-anthropic-key');
+      expect(detail.finalText).toBe('the key is [redacted]');
+      expect(detail.scores[0].reason).toContain('the key is [redacted]');
+      expect(detail.events.map((e: Row) => e.payload)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ type: 'text', text: 'found [redacted]' }),
+          { raw: 'raw line [redacted]' },
+        ]),
+      );
+    });
+
     it('stops writing stderr once a noisy trial has timed out', async () => {
       const run = await waitForRun(
         app,

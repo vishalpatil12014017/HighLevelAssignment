@@ -485,19 +485,23 @@ Each entry records what we chose, why, and what we rejected.
   trust a difference on it, so a reader should see it without opening the task.
 
 ## D73. Hermes' stderr is stored, capped and redacted, for debugging only
-- Hermes' standard error is split into lines as it arrives and stored as `stderr` rows of the
-  trial's event stream, next to the stdout events, so the run inspector shows warnings and
+- Each complete line of Hermes' standard error is stored as it arrives (a last line without a
+  newline when the process ends), as `stderr` rows of the trial's event stream, next to the stdout events, so the run inspector shows warnings and
   stack traces live instead of only the last 4,000 characters in the trial's error.
-- **Capped per trial:** at most 200 lines, 1,000 characters a line and 32 KiB in all; a line
-  without a newline is held in at most 8 KiB. The rest is counted, and one last row says how
-  many lines were not stored. Progress bars redrawn with `\r` keep only their last state;
+- **Capped per trial:** at most 200 lines, 1,000 characters a line and 32 KiB (UTF-8) in all; a
+  line without a newline is held in at most 8,192 characters. Once a cap is reached the rest is
+  only counted, and one last row says how many lines were not stored. Progress bars redrawn with `\r` keep only their last state;
   colour codes and control characters are removed.
 - **Redacted before it is stored or cut:** every configured provider key (8 characters or
-  more) is masked by value, then common key shapes (`Bearer …`, `sk-…`, `api_key=…`,
-  `Authorization: …`, passwords in URLs). The same redaction now applies to the trial's error.
+  more) is masked by value, then common key shapes (`Bearer …`, `sk-…`, names such as
+  `GROQ_API_KEY=` or `DB_PASSWORD=`, `Authorization: <scheme> …`, `?key=`, credentials in
+  URLs). The same redaction applies to the trial's error, its stderr tail and the integrity
+  message. The agent's own stored output (events, final answer, scorer reasons) gets the
+  configured keys masked only, so its code and text are not rewritten.
 - **Debugging only:** stderr rows never become Hermes events, so scoring, the integrity check
   and the LLM judge never see them. A stderr row that cannot be written is logged and skipped;
-  it never fails the trial. No migration: `TrialEvent.type` was already free text.
+  it never fails the trial. A stdout event that cannot be written stops Hermes and ends the
+  trial as an error (before, it could crash the server). No migration: `TrialEvent.type` was already free text.
 - The live stream is unchanged; the trial page reloads at most every 500 ms while events
   arrive, and shows consecutive stderr lines as one collapsed block that can be hidden.
 - **Why:** a crashed or misbehaving trial is diagnosed from its stderr, but stderr is

@@ -37,9 +37,17 @@ limit says what it means, what is done about it now, and what would fix it. Deci
 - **Stderr redaction is pattern-based.** Configured provider keys are masked by value, and
   common key shapes by pattern (D73).
   - *Impact:* a secret in an unusual format (a key of another service with no recognisable
-    prefix, or a key split across two lines) would be stored in the trial's stderr rows.
+    prefix, or a key split across two lines) would be stored in the trial's stderr rows. The
+    agent's own output is masked for the configured provider keys only, so another secret the
+    agent prints is stored as it is.
   - *Fix:* redact every value of the trial's environment by value, and let a run turn stderr
     storage off.
+
+- **The integrity check does not read stderr.** It reads the agent's tool calls and results
+  only, by design (D73).
+  - *Impact:* if Hermes itself echoed a protected file to stderr, the trial would not be
+    flagged; the text would show in its stderr rows.
+  - *Fix:* also look for protected paths in stderr, as a warning rather than an exclusion.
 
 ## 2. How far to trust the results
 

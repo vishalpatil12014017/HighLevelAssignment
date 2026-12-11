@@ -65,4 +65,13 @@ describe('findIntegrityViolation', () => {
     expect(findIntegrityViolation([curl('curl localhost:5173/api/suites')], roots, [])).toContain('localhost:5173');
     expect(findIntegrityViolation([curl('curl -s https://example.com:3000/')], roots, [])).toBeNull();
   });
+
+  it('masks secrets before cutting the excerpt, so a key across the cut is not half-stored', () => {
+    const key = 'sk-ant-api03-REALKEY0123456789abcdefghij';
+    const path = `${repo}/${'d'.repeat(120)}/.env`;
+    const clean = (t: string) => t.split(key).join('[redacted]');
+    const excerpt = findIntegrityViolation([result(`${path}:1:KEY=${key}`)], [repo, root], [ownProfile], clean)!;
+    expect(excerpt).not.toContain('sk-ant');
+    expect(excerpt).toContain('KEY=[redac');
+  });
 });

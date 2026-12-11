@@ -7,13 +7,15 @@ const EXCERPT_CHARS = 160;
  * task definitions (and their expected answers), or other trials' Hermes profiles. Tool inputs
  * and tool outputs are both checked, so a search that *lists* such files counts too.
  *
- * Returns a short excerpt naming the path, or null when the trial is clean. Detection, not
+ * Returns a short excerpt naming the path, or null when the trial is clean. `clean` masks secrets
+ * before the excerpt is cut, so a key in it cannot be stored half-masked. Detection, not
  * prevention: there is no OS sandbox (see D13), so this keeps a leak from silently counting.
  */
 export function findIntegrityViolation(
   events: HermesEvent[],
   protectedRoots: string[],
   allowedPrefixes: string[],
+  clean: (text: string) => string = (text) => text,
 ): string | null {
   for (const event of events) {
     const text =
@@ -29,7 +31,7 @@ export function findIntegrityViolation(
         const rest = text.slice(index);
         if (!allowedPrefixes.some((allowed) => rest.startsWith(allowed))) {
           const tool = 'name' in event ? event.name : event.type;
-          return `${tool}: ${rest.slice(0, EXCERPT_CHARS)}`;
+          return `${tool}: ${clean(rest).slice(0, EXCERPT_CHARS)}`;
         }
         index = text.indexOf(root, index + 1);
       }

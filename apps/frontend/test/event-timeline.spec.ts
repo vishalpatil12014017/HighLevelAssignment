@@ -60,4 +60,10 @@ describe('EventTimeline stderr', () => {
     const wrapper = mount(EventTimeline, { props: { events: events().filter((e) => e.type !== 'stderr') } });
     expect(wrapper.find('label').exists()).toBe(false);
   });
+
+  it('does not say "No events yet" when the only events are hidden stderr lines', async () => {
+    const wrapper = mount(EventTimeline, { props: { events: events().filter((e) => e.type === 'stderr') } });
+    await wrapper.find('input[type="checkbox"]').setValue(false);
+    expect(wrapper.text()).not.toContain('No events yet');
+  });
 });

@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
+import { StringDecoder } from 'node:string_decoder';
 import { Injectable } from '@nestjs/common';
 import type { FixtureFile, HermesEvent, HermesEventOf, SnapshotConfig, SnapshotTask } from '@evals/shared';
 import { killProcessGroup } from '../common/process.js';
@@ -11,9 +12,11 @@ import { HermesCli } from './hermes/hermes-cli.js';
 import { parseEventLine, type ParsedLine } from './hermes/hermes-events.js';
 import { writeProfile } from './hermes/hermes-profile.js';
 import { HermesRootService } from './hermes/hermes-root.service.js';
-import { STDERR_LIMITS, StderrStream, type StderrLine } from './stderr-stream.js';
+import { errorTail, STDERR_LIMITS, StderrStream, type StderrLine } from './stderr-stream.js';
 
 const MAX_STDERR_CHARS = 4000;
+/** Raw stderr kept for the error message: more than it shows, so a line cut at the start can be dropped whole. */
+const STDERR_WINDOW_CHARS = MAX_STDERR_CHARS + 1000;
 
 export interface TrialJob {
   runId: string;
@@ -31,6 +34,7 @@ export interface Execution {
   events: HermesEvent[];
   result: HermesEventOf<'result'> | undefined;
   exitCode: number | null;
+  /** The last 4,000 characters of stderr, cleaned and with secrets masked. */
   stderrTail: string;
   endedBy: 'exit' | 'timeout' | 'cancel';
   workspaceDir: string;
@@ -86,20 +90,35 @@ export class TrialExecutor {
     const child = this.cli.chat(chatArgs(job.config, promptFile), workspaceDir, profileDir);
     const events: HermesEvent[] = [];
     let result: HermesEventOf<'result'> | undefined;
-    let stderrTail = '';
     let endedBy: Execution['endedBy'] = 'exit';
+    const clean = (text: string): string => this.redact(stripControl(text));
 
     // Lines from both pipes are handled one after another, so they are stored in arrival order with one seq.
+    // A failed store stops Hermes and is thrown once it has exited (never left as an unhandled rejection).
     let pending = Promise.resolve();
-    const stderr = new StderrStream(
-      STDERR_LIMITS,
-      (text) => this.redact(stripControl(text)),
-      (line) => {
-        pending = pending.then(() => onLine(line));
-      },
-    );
+    let storeError: { error: unknown } | undefined;
+    const handle = (line: OutputLine): void => {
+      pending = pending.then(async () => {
+        if (storeError) return;
+        try {
+          await onLine(line);
+        } catch (error) {
+          storeError = { error };
+          killProcessGroup(child.pid);
+        }
+      });
+    };
+    const stderr = new StderrStream(STDERR_LIMITS, clean, handle);
+    const tailDecoder = new StringDecoder('utf8');
+    let rawTail = '';
+    let rawTailCut = false;
+    let spawnError = '';
     child.stderr.on('data', (chunk: Buffer) => {
-      stderrTail = (stderrTail + chunk.toString('utf8')).slice(-MAX_STDERR_CHARS);
+      rawTail += tailDecoder.write(chunk);
+      if (rawTail.length > STDERR_WINDOW_CHARS) {
+        rawTail = rawTail.slice(-STDERR_WINDOW_CHARS);
+        rawTailCut = true;
+      }
       stderr.push(chunk);
     });
 
@@ -110,7 +129,7 @@ export class TrialExecutor {
         events.push(line.event);
         if (line.event.type === 'result') result = line.event;
       }
-      pending = pending.then(() => onLine(line));
+      handle(line);
     });
 
     const kill = (reason: 'timeout' | 'cancel'): void => {
@@ -124,7 +143,7 @@ export class TrialExecutor {
 
     const exitCode = await new Promise<number | null>((resolve) => {
       child.on('error', (err) => {
-        stderrTail += `\n${err.message}`;
+        spawnError = `\n${err.message}`;
         resolve(null);
       });
       child.on('close', (code) => resolve(code));
@@ -133,6 +152,9 @@ export class TrialExecutor {
     signal.removeEventListener('abort', onAbort);
     stderr.end(); // a last line without a newline, and the "N more lines" marker; also after a kill
     await pending;
+    if (storeError) throw storeError.error;
+    // Masked before it is cut, so no part of a key reaches the trial's error.
+    const stderrTail = errorTail(rawTail + tailDecoder.end(), rawTailCut, clean, MAX_STDERR_CHARS) + spawnError;
     return { events, result, exitCode, stderrTail, endedBy, workspaceDir };
   }
 

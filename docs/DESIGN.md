@@ -103,7 +103,8 @@ before any code depended on it ([steps/01-hermes-spike.md](steps/01-hermes-spike
 - **One-shot runs** with `hermes chat --query-file … --format stream-json`. The output is one JSON
   event per line: `system`, `text`, `tool_use`, `tool_result` and a final `result` with tokens,
   duration and exit status. Unknown lines are kept, not dropped. Standard error is stored too,
-  as capped and redacted `stderr` rows that only the run inspector reads (D73).
+  as capped and redacted `stderr` rows: the run inspector shows them, and scoring, the integrity
+  check and the judge never read them (D73).
 - **Profiles for isolation.** `HERMES_HOME` points at a per-trial profile inside a separate eval
   root (`~/.agent-evals/hermes-root`), which shares Hermes's runtime but keeps configuration,
   key, skills, memory and sessions apart. The eval root lives outside the repository, so an

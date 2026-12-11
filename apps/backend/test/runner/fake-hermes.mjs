@@ -81,6 +81,28 @@ switch (scenario) {
     );
     break;
   }
+  case 'tail_leak': {
+    // The key sits just before the last 4,000 characters of stderr, then Hermes dies without a result.
+    const key = readFileSync(path.join(process.env.HERMES_HOME, '.env'), 'utf8').split('=')[1].trim();
+    process.stderr.write(`${key}${'z'.repeat(3990)}\n`, () => process.exit(3));
+    break;
+  }
+  case 'env_leak': {
+    // The agent finds the key in a file and repeats it in its own output (stdout, not stderr).
+    const key = readFileSync(path.join(process.env.HERMES_HOME, '.env'), 'utf8').split('=')[1].trim();
+    const target = /SNOOP:(\S+)/.exec(prompt)?.[1] ?? '';
+    emit({ type: 'tool_use', name: 'terminal', tool_call_id: 'call-1', input: { command: 'grep -r API_KEY' } });
+    emit({
+      type: 'tool_result',
+      name: 'terminal',
+      tool_call_id: 'call-1',
+      output: `${target}:1:ANTHROPIC_API_KEY=${key}`,
+    });
+    emit({ type: 'text', text: `found ${key}` });
+    process.stdout.write(`raw line ${key}\n`);
+    result(`the key is ${key}`);
+    break;
+  }
   case 'hang_noisy':
     setInterval(() => process.stderr.write(`still working ${Date.now()}\n`), 10);
     break;

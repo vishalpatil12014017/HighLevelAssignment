@@ -1,11 +1,11 @@
 import { rm } from 'node:fs/promises';
 import { Injectable, Logger } from '@nestjs/common';
-import type { ModelPrice, ScoreResult, TrialStatus, TrialVerdict } from '@evals/shared';
+import type { ModelPrice, ScoreResult, StderrPayload, TrialStatus, TrialVerdict } from '@evals/shared';
 import { AppConfig } from '../config/app-config.js';
 import { REPO_ROOT } from '../config/paths.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { withHomeAsTilde } from '../common/paths-for-display.js';
-import { redactorFor, stripControl } from '../common/redact.js';
+import { redactDeep, redactorFor, stripControl } from '../common/redact.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { costUsd, priceOf } from '../providers/pricing.js';
 import type { ProviderName } from '../providers/providers.js';
@@ -26,7 +26,10 @@ export interface JudgeSettings {
 export class TrialRunner {
   private readonly logger = new Logger(TrialRunner.name);
   /** For the trial's error message, which can quote Hermes' stderr: no colour codes, no secrets. */
+  /** Stderr and error messages: control characters removed, keys and key shapes masked. */
   private readonly clean: (text: string) => string;
+  /** The agent's own output (events, final answer, scorer reasons): configured keys masked, nothing else changed. */
+  private readonly redactKeys: (text: string) => string;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -38,6 +41,7 @@ export class TrialRunner {
   ) {
     const redact = redactorFor(config);
     this.clean = (text) => redact(stripControl(text));
+    this.redactKeys = redactorFor(config, { patterns: false });
   }
 
   /** Runs one trial end to end and stores everything. Never throws: failures end up on the trial. */
@@ -57,10 +61,10 @@ export class TrialRunner {
         seq: current,
         type: line.kind === 'event' ? line.event.type : line.kind,
         payload: (line.kind === 'event'
-          ? line.event
+          ? redactDeep(line.event, this.redactKeys)
           : line.kind === 'stderr'
-            ? { text: line.text, ...(line.dropped ? { dropped: line.dropped } : {}) }
-            : { raw: line.raw }) as Prisma.InputJsonValue,
+            ? ({ text: line.text, ...(line.dropped ? { dropped: line.dropped } : {}) } satisfies StderrPayload)
+            : { raw: this.redactKeys(line.raw) }) as Prisma.InputJsonValue,
         at,
       };
       if (line.kind === 'stderr') {
@@ -106,11 +110,12 @@ export class TrialRunner {
           ...appAddresses(this.config.port),
         ],
         [this.root.profileDir(job.profileName)],
+        this.clean,
       );
       await this.save(job, judge, execution, verdict, startedAt, violation);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      this.logger.error(`Trial ${job.trialId} failed: ${message}`);
+      this.logger.error(this.clean(`Trial ${job.trialId} failed: ${message}`));
       await this.finish(job, 'error', this.clean(`Runner error: ${message}`));
     } finally {
       await this.cleanup(job);
@@ -142,15 +147,15 @@ export class TrialRunner {
           required: s.required,
           passed: s.passed,
           value: s.value,
-          reason: s.reason,
-          ...(s.details ? { details: s.details as Prisma.InputJsonValue } : {}),
+          reason: this.redactKeys(s.reason),
+          ...(s.details ? { details: redactDeep(s.details, this.redactKeys) as Prisma.InputJsonValue } : {}),
         })),
       }),
       this.prisma.trial.update({
         where: { id: job.trialId },
         data: {
           status,
-          finalText: r?.text ?? null,
+          finalText: r ? this.redactKeys(r.text) : null,
           exitCode: r?.exit_code ?? execution.exitCode,
           sessionId: r?.session_id || null,
           error: violation
