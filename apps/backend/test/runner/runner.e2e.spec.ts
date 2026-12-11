@@ -318,6 +318,84 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
     expect(problems).toContain('no-such-skill');
   });
 
+  describe('comparing two runs (regression gate)', () => {
+    const tasks = (scenario: string, n = 6) =>
+      Array.from({ length: n }, (_, i) => ({ slug: `t${i}`, prompt: `SCENARIO:${scenario}`, scorers: exact391 }));
+    const runAgain = async (experimentId: string) => {
+      const res = await api().post(`/api/experiments/${experimentId}/runs`).expect(202);
+      return waitForRun(app, res.body.id as string);
+    };
+    const compare = (candidate: string, baseline: string, query = '') =>
+      api().get(`/api/runs/${candidate}/compare/${baseline}${query}`);
+
+    it('pairs two runs of an experiment by slug and finds no change', async () => {
+      const experimentId = await seedExperiment(prisma, { tasks: tasks('ok'), configs: [{ slug: 'haiku' }] });
+      const first = await runAgain(experimentId);
+      const second = await runAgain(experimentId);
+      const res = await compare(second.id, first.id).expect(200);
+      expect(res.body).toMatchObject({
+        candidateRunId: second.id,
+        baselineRunId: first.id,
+        verdict: 'no_significant_change',
+        partial: false,
+        changedTasks: [],
+        unmatched: { tasks: { baseline: [], candidate: [] }, configs: { baseline: [], candidate: [] } },
+      });
+      expect(res.body.configs).toHaveLength(1);
+      expect(res.body.configs[0]).toMatchObject({ verdict: 'no_significant_change', changedFields: [] });
+      expect(res.body.configs[0].comparison.pairedTasks).toBe(6);
+      expect(res.body.method.gateRule).toContain('Holm-adjusted p < 0.05');
+    });
+
+    it('flags a regression after the tasks changed to fail, and lists the changed tasks', async () => {
+      const experimentId = await seedExperiment(prisma, { tasks: tasks('ok'), configs: [{ slug: 'haiku' }] });
+      const first = await runAgain(experimentId);
+      await prisma.task.updateMany({ data: { prompt: 'SCENARIO:failed' } });
+      const second = await runAgain(experimentId);
+      const res = await compare(second.id, first.id).expect(200);
+      expect(res.body.verdict).toBe('regressed');
+      expect(res.body.configs[0].comparison.passRateDiff).toBe(-1);
+      expect(res.body.changedTasks).toEqual(['t0', 't1', 't2', 't3', 't4', 't5']);
+      // The other direction is an improvement.
+      expect((await compare(first.id, second.id).expect(200)).body.verdict).toBe('improved');
+      // A threshold above the drop holds the verdict back; one outside 0-1 is refused.
+      await compare(second.id, first.id, '?minDrop=2').expect(400);
+      await compare(second.id, first.id, '?minDrop=abc').expect(400);
+    });
+
+    it('refuses runs that cannot be compared', async () => {
+      const experimentId = await seedExperiment(prisma, { tasks: tasks('ok', 2), configs: [{ slug: 'haiku' }] });
+      const first = await runAgain(experimentId);
+      const other = await waitForRun(app, await startRun({ tasks: tasks('ok', 2), configs: [{ slug: 'haiku' }] }));
+
+      await compare(first.id, first.id).expect(400);
+      expect((await compare(other.id, first.id).expect(400)).body.message).toBe(
+        'The runs belong to different experiments.',
+      );
+      await compare('no-such-run', first.id).expect(404);
+
+      // Still running: 409.
+      await prisma.task.updateMany({
+        where: { suite: { experiments: { some: { id: experimentId } } } },
+        data: { prompt: 'SCENARIO:hang', timeoutSec: 60 },
+      });
+      const running = (await api().post(`/api/experiments/${experimentId}/runs`).expect(202)).body.id as string;
+      for (let i = 0; i < 100; i++) {
+        if ((await api().get(`/api/runs/${running}`).expect(200)).body.counts.running > 0) break;
+        await sleep(50);
+      }
+      expect((await compare(running, first.id).expect(409)).body.message).toContain('still running');
+
+      // Cancelled: refused unless allowPartial, and then a pass is not reported.
+      await api().post(`/api/runs/${running}/cancel`).expect(202);
+      await waitForRun(app, running);
+      expect((await compare(running, first.id).expect(409)).body.message).toContain('allowPartial=true');
+      const partial = await compare(running, first.id, '?allowPartial=true').expect(200);
+      expect(partial.body.partial).toBe(true);
+      expect(partial.body.verdict).toBe('insufficient_data');
+    });
+  });
+
   it('allows one run at a time and 404s unknown experiments', async () => {
     const experimentId = await seedExperiment(prisma, {
       tasks: [{ slug: 'hang', prompt: 'SCENARIO:hang', timeoutSec: 60, scorers: exact391 }],

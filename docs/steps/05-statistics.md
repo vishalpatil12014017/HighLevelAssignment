@@ -27,6 +27,15 @@
    from the observed spread of `d`), and a warning when there are fewer than 6 paired tasks
    (the exact test then cannot reach p < 0.05).
 
+## Comparing two runs (regression gate, D72)
+`GET /api/runs/:id/compare/:baselineRunId?minDrop=0.1&allowPartial=true` compares a later run of an
+experiment with an earlier one, config by config. Tasks and configs are paired by slug; the
+statistics above are computed on `d = pass rate(later run) − pass rate(earlier run)`, with the
+p-values Holm-corrected over the configs. A config `regressed` when the CI is entirely below 0, the
+corrected p < 0.05 and the drop is at least `minDrop`. From the command line:
+`npm run compare -- <runId> <baselineRunId>` exits 0 (no change or improved), 1 (regressed),
+2 (insufficient data; 0 with `--allow-inconclusive`) or 3 (refused or API unreachable).
+
 ## Why these choices
 - **Task is the unit, not the trial.** Repetitions of one task are not independent evidence about
   the config; averaging them per task and pairing by task removes task difficulty from the comparison.

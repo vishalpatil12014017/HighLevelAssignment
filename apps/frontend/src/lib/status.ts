@@ -47,6 +47,10 @@ export const VERDICT: Record<string, StatusLook> = {
   worse: { label: 'Worse', icon: TrendingDown, color: 'var(--status-critical)' },
   no_significant_difference: { label: 'No significant difference', icon: Minus, color: muted },
   insufficient_data: { label: 'Not enough data', icon: CircleHelp, color: muted },
+  // Cross-run regression gate (a later run of the same experiment against an earlier one).
+  regressed: { label: 'Regressed', icon: TrendingDown, color: 'var(--status-critical)' },
+  improved: { label: 'Improved', icon: TrendingUp, color: 'var(--status-good)' },
+  no_significant_change: { label: 'No significant change', icon: Minus, color: muted },
 };
 
 /** Series color for a config by its position (A = 1, B = 2, ...). Follows the entity, never its rank. */

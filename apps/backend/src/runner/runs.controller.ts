@@ -46,6 +46,20 @@ export class RunsController {
     return this.reports.forRun(id);
   }
 
+  /**
+   * Regression gate: is run :id worse than the earlier run :baselineRunId, config by config?
+   * Query: minDrop (0-1, default 0), allowPartial (true to compare an unfinished run).
+   */
+  @Get('runs/:id/compare/:baselineRunId')
+  compare(
+    @Param('id') id: string,
+    @Param('baselineRunId') baselineRunId: string,
+    @Query('minDrop') minDrop?: string,
+    @Query('allowPartial') allowPartial?: string,
+  ) {
+    return this.reports.forComparison(id, baselineRunId, { minDrop, allowPartial });
+  }
+
   /** Starts a run of an experiment. Returns immediately; poll GET /runs/:id for progress. */
   @Post('experiments/:id/runs')
   @HttpCode(202)

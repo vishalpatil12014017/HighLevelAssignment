@@ -484,6 +484,30 @@ Each entry records what we chose, why, and what we rejected.
 - **Why:** whether a task is graded by a fixed rule or by another model changes how much to
   trust a difference on it, so a reader should see it without opening the task.
 
+## D72. A later run is compared with an earlier one, never pooled with it
+- `GET /api/runs/:id/compare/:baselineRunId` (and `npm run compare -- <run> <baseline>`) answers
+  "did any configuration get worse than last time?". Both runs must be finished runs of the same
+  experiment with the same profile scope.
+- **Paired by slug from the two frozen snapshots.** Tasks by task slug, configs by config slug.
+  Ids change when a task moves suite or the database is rebuilt; labels are list positions. Tasks
+  or configs in only one run are listed and left out.
+- **Same statistics as the run report:** per config, per-task pass-rate differences (later run −
+  earlier run), bootstrap CI, paired permutation test, same seed and notes. The p-values are
+  Holm-corrected over the configs compared (one test per config); the CI is not adjusted.
+- **Verdicts:** `regressed` when the CI is entirely below 0, the corrected p < 0.05 and the drop
+  is at least `minDrop` (default 0, the report's own rule); `improved` the same way upwards;
+  `insufficient_data` with fewer than 2 paired tasks. Overall `regressed` if any config
+  regressed, else `insufficient_data` if any config is.
+- **Never a pass on missing data:** an unfinished, failed or cancelled run is refused (409);
+  with `allowPartial=true` a regression is still reported, but a pass becomes
+  `insufficient_data`. The CLI exits 1 on a regression and 2 on insufficient data, so a script
+  fails closed.
+- **Changes are reported, not blocked:** tasks whose prompt, time limit, files or scorers
+  changed, config fields that changed (model, skills, ...), the Hermes version, trials per task
+  and the judge are listed with the result, because one of them is usually what is being tested.
+- **No snapshot change:** content is compared field by field from the snapshots, so the gate
+  works on runs made before it existed.
+
 ## Assumptions
 - A1. The reviewer has an API key for at least one supported provider, or a local
   OpenAI-compatible server.

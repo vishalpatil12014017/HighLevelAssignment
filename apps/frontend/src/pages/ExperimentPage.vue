@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { dateTime, duration } from '@/lib/format';
+import { defaultBaselineId } from '@/lib/run-compare';
 
 const props = defineProps<{ id: string }>();
 const router = useRouter();
@@ -103,7 +104,13 @@ function runDuration(r: { startedAt: string | null; finishedAt: string | null })
               <TableCell><StatusBadge :status="r.status" /></TableCell>
               <TableCell>{{ dateTime(r.startedAt ?? r.createdAt) }}</TableCell>
               <TableCell>{{ runDuration(r) }}</TableCell>
-              <TableCell class="text-right">
+              <TableCell class="space-x-4 text-right">
+                <RouterLink
+                  v-if="!['queued', 'running'].includes(r.status) && defaultBaselineId(e.runs, r.id)"
+                  :to="{ name: 'run', params: { id: r.id }, query: { baseline: defaultBaselineId(e.runs, r.id) } }"
+                  class="text-sm underline-offset-4 hover:underline"
+                  >Compare with previous</RouterLink
+                >
                 <RouterLink
                   :to="{ name: 'run', params: { id: r.id } }"
                   class="text-sm underline-offset-4 hover:underline"

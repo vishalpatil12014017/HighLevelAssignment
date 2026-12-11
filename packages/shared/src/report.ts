@@ -94,3 +94,47 @@ export interface RunReport {
   /** Empty when no task in the run has a difficulty label. */
   byDifficulty: DifficultyRow[];
 }
+
+/** Cross-run regression gate: how a config did in a later run of the same experiment. */
+export type GateVerdict = 'regressed' | 'improved' | 'no_significant_change' | 'insufficient_data';
+
+export interface ConfigGate {
+  /** Configs are matched across the two runs by slug, never by label or position. */
+  configSlug: string;
+  name: string;
+  baselineLabel: string;
+  candidateLabel: string;
+  /** Paired statistics over the tasks both runs have (candidate run − baseline run), uncorrected. */
+  comparison: Omit<Comparison, 'baseline' | 'candidate' | 'verdict'>;
+  /** Holm-adjusted p over the tested configs; the gate verdict uses this one. Null when not tested. */
+  pValueAdjusted: number | null;
+  verdict: GateVerdict;
+  /** Config fields that differ between the two runs' snapshots, e.g. ['model', 'skills']. */
+  changedFields: string[];
+}
+
+export interface RunComparisonReport {
+  candidateRunId: string;
+  baselineRunId: string;
+  /** Regressed if any config regressed; never a pass on missing or partial data. */
+  verdict: GateVerdict;
+  /** Smallest pass-rate drop (0-1) that counts as a regression, and rise that counts as an improvement. */
+  minDrop: number;
+  /** True when either run did not complete (only with allowPartial). */
+  partial: boolean;
+  configs: ConfigGate[];
+  unmatched: {
+    tasks: { baseline: string[]; candidate: string[] };
+    configs: { baseline: string[]; candidate: string[] };
+  };
+  /** Slugs of tasks whose prompt, time limit, files or scorers differ between the runs. */
+  changedTasks: string[];
+  context: {
+    hermesVersion: { baseline: string | null; candidate: string | null };
+    trialsPerTask: { baseline: number; candidate: number };
+    /** "provider/model" */
+    judge: { baseline: string; candidate: string };
+  };
+  notes: string[];
+  method: ReportMethod & { multipleComparisons: string; gateRule: string };
+}

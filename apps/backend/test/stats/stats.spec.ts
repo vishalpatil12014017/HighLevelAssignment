@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   bootstrapMeanCi,
+  holmAdjust,
   median,
   minimumDetectableDiff,
   pairedPermutationTest,
@@ -89,5 +90,22 @@ describe('helpers', () => {
       expect(x).toBeGreaterThanOrEqual(0);
       expect(x).toBeLessThan(1);
     }
+  });
+});
+
+describe('holmAdjust', () => {
+  it('matches the textbook step-down values, in input order', () => {
+    // Sorted 0.01, 0.03, 0.04 → ×3, ×2, ×1 = 0.03, 0.06, 0.04 → running max 0.03, 0.06, 0.06.
+    const adjusted = holmAdjust([0.01, 0.04, 0.03]);
+    expect(adjusted[0]).toBeCloseTo(0.03, 12);
+    expect(adjusted[1]).toBeCloseTo(0.06, 12);
+    expect(adjusted[2]).toBeCloseTo(0.06, 12);
+  });
+
+  it('caps at 1, leaves untested entries null and does not count them', () => {
+    expect(holmAdjust([0.6, null, 0.4])).toEqual([0.8, null, 0.8]);
+    expect(holmAdjust([0.02, null])).toEqual([0.02, null]);
+    expect(holmAdjust([0.9, 0.8])).toEqual([1, 1]);
+    expect(holmAdjust([])).toEqual([]);
   });
 });

@@ -8,7 +8,7 @@ import type {
   TrialStatus,
 } from '@evals/shared';
 
-export type { RunReport } from '@evals/shared';
+export type { GateVerdict, RunComparisonReport, RunReport } from '@evals/shared';
 
 export type StatusCounts = Record<TrialStatus, number>;
 

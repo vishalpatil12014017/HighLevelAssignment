@@ -10,6 +10,7 @@ import type {
   ProvidersResponse,
   RunDetail,
   RunListItem,
+  RunComparisonReport,
   RunReport,
   SuiteDetail,
   SuiteListItem,
@@ -23,6 +24,7 @@ export const keys = {
   runs: ['runs'] as const,
   run: (id: string) => ['run', id] as const,
   report: (id: string) => ['report', id] as const,
+  comparison: (candidate: string, baseline: string) => ['comparison', candidate, baseline] as const,
   trial: (id: string) => ['trial', id] as const,
   suites: ['suites'] as const,
   suite: (slug: string) => ['suite', slug] as const,
@@ -51,6 +53,22 @@ export const useRunReport = (id: MaybeRefOrGetter<string>) =>
   useQuery({
     queryKey: computed(() => keys.report(toValue(id))),
     queryFn: () => api<RunReport>(`/runs/${toValue(id)}/report`),
+  });
+
+/** The regression gate of a finished run against an earlier one; off until a baseline is chosen. */
+export const useRunComparison = (
+  candidate: MaybeRefOrGetter<string>,
+  baseline: MaybeRefOrGetter<string | undefined>,
+  allowPartial: MaybeRefOrGetter<boolean>,
+) =>
+  useQuery({
+    queryKey: computed(() => [...keys.comparison(toValue(candidate), toValue(baseline) ?? ''), toValue(allowPartial)]),
+    queryFn: () =>
+      api<RunComparisonReport>(
+        `/runs/${toValue(candidate)}/compare/${toValue(baseline)}${toValue(allowPartial) ? '?allowPartial=true' : ''}`,
+      ),
+    enabled: computed(() => !!toValue(baseline)),
+    retry: false,
   });
 
 export const useTrial = (id: MaybeRefOrGetter<string>) =>

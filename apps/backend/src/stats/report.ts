@@ -57,6 +57,16 @@ function counts(trial: ReportTrial): boolean {
   return COUNTED.has(trial.status) && !trial.scorerError;
 }
 
+/** One task × config: pass rate and mean score over its counted repetitions (null pass rate: none counted). */
+export function passCell(trials: ReportTrial[], taskId: string, configId: string) {
+  const counted = trials.filter((t) => t.taskId === taskId && t.agentConfigId === configId && counts(t));
+  return {
+    counted: counted.length,
+    passRate: mean(counted.map((t) => (t.status === 'passed' ? 1 : 0))),
+    score: mean(counted.map((t) => t.score ?? 0)),
+  };
+}
+
 /** Builds the comparison report for one run. Pure: same input, same numbers. */
 export function buildReport(runId: string, runStatus: string, snapshot: RunSnapshot, trials: ReportTrial[]): RunReport {
   const configs = snapshot.configs.map((c) =>
@@ -66,15 +76,7 @@ export function buildReport(runId: string, runStatus: string, snapshot: RunSnaps
     ),
   );
 
-  // Per task × config: pass rate and mean score over counted repetitions.
-  const cell = (taskId: string, configId: string) => {
-    const counted = trials.filter((t) => t.taskId === taskId && t.agentConfigId === configId && counts(t));
-    return {
-      counted: counted.length,
-      passRate: mean(counted.map((t) => (t.status === 'passed' ? 1 : 0))),
-      score: mean(counted.map((t) => t.score ?? 0)),
-    };
-  };
+  const cell = (taskId: string, configId: string) => passCell(trials, taskId, configId);
 
   const tasks: TaskRow[] = snapshot.tasks.map((task) => {
     const byConfig: TaskRow['byConfig'] = {};
@@ -175,7 +177,18 @@ function summarizeConfig(config: RunSnapshot['configs'][number], trials: ReportT
   };
 }
 
-function compare(baseline: string, candidate: string, diffs: number[], scoreDiffs: number[]): Comparison {
+/**
+ * Paired statistics over per-task differences (candidate − baseline): bootstrap CI, permutation p,
+ * detectable difference, notes and the uncorrected verdict. `between` names what is compared in
+ * the notes ("the configs", or "the runs" for the cross-run gate).
+ */
+export function compare(
+  baseline: string,
+  candidate: string,
+  diffs: number[],
+  scoreDiffs: number[],
+  between = 'the configs',
+): Comparison {
   const notes: string[] = [];
   const options = { resamples: BOOTSTRAP_RESAMPLES, confidence: CONFIDENCE, seed: SEED };
   const ci = bootstrapMeanCi(diffs, options);
@@ -185,7 +198,7 @@ function compare(baseline: string, candidate: string, diffs: number[], scoreDiff
   const differing = diffs.filter((d) => d !== 0).length;
   if (diffs.length > 0 && differing < MIN_TASKS_FOR_SIGNIFICANCE) {
     notes.push(
-      `Only ${differing} of ${diffs.length} tasks differ between the configs: the test cannot reach p < 0.05 with fewer than ${MIN_TASKS_FOR_SIGNIFICANCE} differing tasks.`,
+      `Only ${differing} of ${diffs.length} tasks differ between ${between}: the test cannot reach p < 0.05 with fewer than ${MIN_TASKS_FOR_SIGNIFICANCE} differing tasks.`,
     );
   }
   if (diffs.length >= 2 && mde === null) {

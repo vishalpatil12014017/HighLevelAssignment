@@ -7,6 +7,7 @@ import PassRateBars from '@/components/charts/PassRateBars.vue';
 import JudgeBadges from '@/components/JudgeBadges.vue';
 import ConfigDot from '@/components/ConfigDot.vue';
 import ProblemsAlert from '@/components/ProblemsAlert.vue';
+import RunComparisonCard from '@/components/RunComparisonCard.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import VerdictBadge from '@/components/VerdictBadge.vue';
 import { Badge } from '@/components/ui/badge';
@@ -175,6 +176,13 @@ async function confirmCancel(): Promise<void> {
           </ul>
         </CardContent>
       </Card>
+
+      <RunComparisonCard
+        v-if="!inProgress && experiment.data.value"
+        :run-id="props.id"
+        :run-status="run.data.value.status"
+        :runs="experiment.data.value.runs"
+      />
 
       <Card>
         <CardHeader>

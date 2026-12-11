@@ -112,7 +112,11 @@ limit says what it means, what is done about it now, and what would fix it. Deci
   archived when their YAML file is removed.
 
 - **Each run is analysed on its own.** Repetitions from two runs of the same experiment cannot be
-  pooled into one report.
+  pooled into one report. Two runs can be compared (D72), but the gate cannot see changes that
+  are not in the run's snapshot: skill files (copied from `skills/` when a trial starts) and the
+  judge's prompt (in code). With about 15 tasks only large drops are detectable, so "no
+  significant change" does not mean "the same"; an A/A run (the same configuration twice)
+  shows how much two runs vary by chance.
 
 ## What we would do next
 
