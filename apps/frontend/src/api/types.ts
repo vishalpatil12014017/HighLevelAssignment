@@ -1,10 +1,10 @@
 import type {
-  HermesEvent,
   RunStatus,
   ScoreResult,
   ScorerDefinition,
   SnapshotConfig,
   SnapshotTask,
+  StoredEventType,
   TrialStatus,
 } from '@evals/shared';
 
@@ -96,7 +96,7 @@ export interface RunListItem {
 export interface StoredEvent {
   id: number;
   seq: number;
-  type: HermesEvent['type'] | 'unknown';
+  type: StoredEventType;
   payload: Record<string, unknown>;
   at: string;
 }

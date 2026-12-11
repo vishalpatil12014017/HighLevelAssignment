@@ -30,6 +30,7 @@ GET  /api/trials/:id                  one trial: events, scores, task and config
    `hermes chat --query-file <prompt> --provider <p> -m <model> [-t toolsets] [-s skills] --format stream-json --source tool`
    with only `PATH`, `HOME`, `LANG`, `USER`, `TMPDIR` and `HERMES_HOME` in its environment.
 4. **Every output line** is stored as a `TrialEvent` as it arrives; unrecognised lines are kept as `unknown`.
+   Standard error lines are stored as `stderr` rows, capped and redacted, and never scored (D73).
 5. **Time limit**: Hermes' own budget (`agent.run_budget_seconds`) plus a hard kill of the whole
    process group at timeout + 30 s.
 6. **Scoring** (Step 3), **cost** (agent and judge separately), status, then the trial's files and

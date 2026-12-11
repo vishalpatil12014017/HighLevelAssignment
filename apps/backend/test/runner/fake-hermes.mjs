@@ -66,6 +66,32 @@ switch (scenario) {
     process.stderr.write('boom: model unavailable\n');
     process.exit(3);
     break;
+  case 'noisy':
+    // A chatty process: 5,000 stderr lines of 300 characters between normal stdout events.
+    for (let i = 0; i < 5000; i++) process.stderr.write(`noise ${String(i).padStart(4, '0')} ${'x'.repeat(289)}\n`);
+    emit({ type: 'text', text: '391' });
+    result('391');
+    break;
+  case 'leak': {
+    // Prints its own API key to stderr, as a provider SDK's debug output might, then crashes
+    // (after the write, which is asynchronous for a pipe on macOS).
+    const key = readFileSync(path.join(process.env.HERMES_HOME, '.env'), 'utf8').split('=')[1].trim();
+    process.stderr.write(`request failed: Authorization: Bearer ${key}\nretrying with api_key=${key}\n`, () =>
+      process.exit(3),
+    );
+    break;
+  }
+  case 'hang_noisy':
+    setInterval(() => process.stderr.write(`still working ${Date.now()}\n`), 10);
+    break;
+  case 'progress':
+    // A progress bar redrawn with \r, in colour, and a last line without a newline.
+    process.stderr.write('10%\r20%\r\x1b[32mdone\x1b[0m\r\nlast words', () => process.exit(3));
+    break;
+  case 'long_line':
+    // 3 MB on one line, no newline.
+    process.stderr.write('y'.repeat(3_000_000), () => process.exit(3)); // exit once the pipe has taken it all
+    break;
   case 'hang':
     setInterval(() => {}, 1000);
     break;

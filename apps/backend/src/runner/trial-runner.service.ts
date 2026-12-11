@@ -5,15 +5,15 @@ import { AppConfig } from '../config/app-config.js';
 import { REPO_ROOT } from '../config/paths.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { withHomeAsTilde } from '../common/paths-for-display.js';
+import { redactorFor, stripControl } from '../common/redact.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { costUsd, priceOf } from '../providers/pricing.js';
 import type { ProviderName } from '../providers/providers.js';
 import { ScoringService } from '../scoring/scoring.service.js';
-import type { ParsedLine } from './hermes/hermes-events.js';
 import { HermesRootService } from './hermes/hermes-root.service.js';
 import { findIntegrityViolation } from './integrity.js';
 import { RunEventsService } from './run-events.service.js';
-import { TrialExecutor, type Execution, type TrialJob } from './trial-executor.js';
+import { TrialExecutor, type Execution, type OutputLine, type TrialJob } from './trial-executor.js';
 
 export interface JudgeSettings {
   provider: ProviderName;
@@ -25,6 +25,8 @@ export interface JudgeSettings {
 @Injectable()
 export class TrialRunner {
   private readonly logger = new Logger(TrialRunner.name);
+  /** For the trial's error message, which can quote Hermes' stderr: no colour codes, no secrets. */
+  private readonly clean: (text: string) => string;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -33,7 +35,10 @@ export class TrialRunner {
     private readonly root: HermesRootService,
     private readonly config: AppConfig,
     private readonly events: RunEventsService,
-  ) {}
+  ) {
+    const redact = redactorFor(config);
+    this.clean = (text) => redact(stripControl(text));
+  }
 
   /** Runs one trial end to end and stores everything. Never throws: failures end up on the trial. */
   async run(job: TrialJob, judge: JudgeSettings, signal: AbortSignal): Promise<void> {
@@ -41,20 +46,37 @@ export class TrialRunner {
     await this.prisma.trial.update({ where: { id: job.trialId }, data: { status: 'running', startedAt } });
     this.events.publish({ type: 'trial', runId: job.runId, trialId: job.trialId, status: 'running' });
 
+    // Lines arrive one at a time (the executor chains them), so seq only advances on a stored row.
     let seq = 0;
-    const store = async (line: ParsedLine): Promise<void> => {
+    const store = async (line: OutputLine): Promise<void> => {
       const at =
         line.kind === 'event' && Number.isFinite(line.event.timestamp) ? new Date(line.event.timestamp) : new Date();
-      const current = seq++;
-      await this.prisma.trialEvent.create({
-        data: {
-          trialId: job.trialId,
-          seq: current,
-          type: line.kind === 'event' ? line.event.type : 'unknown',
-          payload: (line.kind === 'event' ? line.event : { raw: line.raw }) as Prisma.InputJsonValue,
-          at,
-        },
-      });
+      const current = seq;
+      const data = {
+        trialId: job.trialId,
+        seq: current,
+        type: line.kind === 'event' ? line.event.type : line.kind,
+        payload: (line.kind === 'event'
+          ? line.event
+          : line.kind === 'stderr'
+            ? { text: line.text, ...(line.dropped ? { dropped: line.dropped } : {}) }
+            : { raw: line.raw }) as Prisma.InputJsonValue,
+        at,
+      };
+      if (line.kind === 'stderr') {
+        // Stderr is for debugging only: a failed write is logged and skipped, never fails the trial.
+        try {
+          await this.prisma.trialEvent.create({ data });
+        } catch (err) {
+          this.logger.warn(
+            `Trial ${job.trialId}: stderr line not stored (${err instanceof Error ? err.message : err})`,
+          );
+          return;
+        }
+      } else {
+        await this.prisma.trialEvent.create({ data });
+      }
+      seq = current + 1;
       this.events.publish({ type: 'event', runId: job.runId, trialId: job.trialId, seq: current });
     };
 
@@ -89,7 +111,7 @@ export class TrialRunner {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.error(`Trial ${job.trialId} failed: ${message}`);
-      await this.finish(job, 'error', `Runner error: ${message}`);
+      await this.finish(job, 'error', this.clean(`Runner error: ${message}`));
     } finally {
       await this.cleanup(job);
     }
@@ -135,7 +157,7 @@ export class TrialRunner {
             ? `Integrity: the agent accessed the evaluation's own files, so this trial is excluded from results (${withHomeAsTilde(violation)})`
             : status === 'passed' || status === 'failed'
               ? null
-              : trialError(execution),
+              : this.clean(trialError(execution)),
           inputTokens: tokens.input,
           outputTokens: tokens.output,
           cacheReadTokens: tokens.cacheRead,

@@ -45,3 +45,17 @@ export const HermesEventSchema = z.discriminatedUnion('type', [
 
 export type HermesEvent = z.output<typeof HermesEventSchema>;
 export type HermesEventOf<T extends HermesEvent['type']> = Extract<HermesEvent, { type: T }>;
+
+/**
+ * Every `TrialEvent.type` the runner stores: the Hermes stdout events, `stderr` (Hermes' standard
+ * error, capped and redacted) and `unknown` (a stdout line that is not a known event). Stderr is
+ * never a `HermesEvent`, so it never reaches scoring, the integrity check or the judge.
+ */
+export const STORED_EVENT_TYPES = ['system', 'text', 'tool_use', 'tool_result', 'result', 'stderr', 'unknown'] as const;
+export type StoredEventType = (typeof STORED_EVENT_TYPES)[number];
+
+/** Payload of a `stderr` row. `dropped` is set only on the last row, when the per-trial cap was reached. */
+export interface StderrPayload {
+  text: string;
+  dropped?: number;
+}

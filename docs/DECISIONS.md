@@ -484,6 +484,25 @@ Each entry records what we chose, why, and what we rejected.
 - **Why:** whether a task is graded by a fixed rule or by another model changes how much to
   trust a difference on it, so a reader should see it without opening the task.
 
+## D73. Hermes' stderr is stored, capped and redacted, for debugging only
+- Hermes' standard error is split into lines as it arrives and stored as `stderr` rows of the
+  trial's event stream, next to the stdout events, so the run inspector shows warnings and
+  stack traces live instead of only the last 4,000 characters in the trial's error.
+- **Capped per trial:** at most 200 lines, 1,000 characters a line and 32 KiB in all; a line
+  without a newline is held in at most 8 KiB. The rest is counted, and one last row says how
+  many lines were not stored. Progress bars redrawn with `\r` keep only their last state;
+  colour codes and control characters are removed.
+- **Redacted before it is stored or cut:** every configured provider key (8 characters or
+  more) is masked by value, then common key shapes (`Bearer …`, `sk-…`, `api_key=…`,
+  `Authorization: …`, passwords in URLs). The same redaction now applies to the trial's error.
+- **Debugging only:** stderr rows never become Hermes events, so scoring, the integrity check
+  and the LLM judge never see them. A stderr row that cannot be written is logged and skipped;
+  it never fails the trial. No migration: `TrialEvent.type` was already free text.
+- The live stream is unchanged; the trial page reloads at most every 500 ms while events
+  arrive, and shows consecutive stderr lines as one collapsed block that can be hidden.
+- **Why:** a crashed or misbehaving trial is diagnosed from its stderr, but stderr is
+  unbounded and may contain secrets, so it is kept bounded, clean and away from grading.
+
 ## Assumptions
 - A1. The reviewer has an API key for at least one supported provider, or a local
   OpenAI-compatible server.

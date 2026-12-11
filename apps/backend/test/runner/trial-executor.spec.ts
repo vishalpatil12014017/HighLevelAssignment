@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppConfig } from '../../src/config/app-config.js';
 import { HermesCli } from '../../src/runner/hermes/hermes-cli.js';
 import { HermesRootService } from '../../src/runner/hermes/hermes-root.service.js';
-import { TrialExecutor, type TrialJob } from '../../src/runner/trial-executor.js';
+import { TrialExecutor, type OutputLine, type TrialJob } from '../../src/runner/trial-executor.js';
 
 const FAKE_HERMES = path.resolve(import.meta.dirname, 'fake-hermes.mjs');
 
@@ -88,5 +88,90 @@ describe('TrialExecutor cancellation', { timeout: 30_000 }, () => {
     const execution = await executor.execute(job(), async () => {}, controller.signal);
     expect(execution.endedBy).toBe('cancel');
     expect(Date.now() - started).toBeLessThan(10_000); // not the 60 s task timeout
+  });
+});
+
+describe('TrialExecutor stderr', { timeout: 30_000 }, () => {
+  let dir: string;
+  let executor: TrialExecutor;
+  const KEY = 'test-key-for-stderr-0123';
+
+  const run = async (scenario: string) => {
+    const lines: OutputLine[] = [];
+    const job: TrialJob = {
+      runId: 'run',
+      trialId: `trial-${Math.random().toString(36).slice(2)}`,
+      task: {
+        id: 't',
+        slug: scenario,
+        name: scenario,
+        position: 0,
+        prompt: `SCENARIO:${scenario}`,
+        timeoutSec: 30,
+        fixtures: [],
+        scorers: [] as never,
+      },
+      config: {
+        id: 'c',
+        slug: 'c',
+        name: 'c',
+        label: 'A',
+        provider: 'anthropic',
+        model: 'claude-haiku-5-5',
+        toolsets: [],
+        skills: [],
+        memoryEnabled: false,
+        settings: {},
+      },
+      repetition: 1,
+      profileName: 't-test',
+      ownsProfile: true,
+    };
+    const execution = await executor.execute(job, async (line) => void lines.push(line), new AbortController().signal);
+    return { execution, lines, stderr: lines.filter((l) => l.kind === 'stderr').map((l) => l.text) };
+  };
+
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), 'evals-exec-'));
+    chmodSync(FAKE_HERMES, 0o755);
+    const appConfig = new AppConfig({
+      ANTHROPIC_API_KEY: KEY,
+      HERMES_BIN: FAKE_HERMES,
+      HERMES_ROOT: path.join(dir, 'root'),
+      TRIAL_FILES_DIR: path.join(dir, 'trials'),
+      SKILLS_DIR: path.join(dir, 'skills'),
+      TRIAL_KILL_GRACE_SEC: '0',
+    });
+    const cli = new HermesCli(appConfig);
+    executor = new TrialExecutor(appConfig, new HermesRootService(appConfig, cli), cli);
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('passes stderr lines on as they arrive, cleaned, and keeps them out of the parsed events', async () => {
+    const { execution, stderr } = await run('progress');
+    expect(stderr).toEqual(['done', 'last words']);
+    expect(execution.events.some((e) => (e.type as string) === 'stderr')).toBe(false);
+    expect(execution.stderrTail).toContain('last words'); // the error message still uses the raw tail
+  });
+
+  it('redacts the provider key before a stderr line leaves the executor', async () => {
+    const { stderr } = await run('leak');
+    expect(stderr.join('\n')).not.toContain(KEY);
+    expect(stderr).toEqual(['request failed: Authorization: Bearer [redacted]', 'retrying with api_key=[redacted]']);
+  });
+
+  it('caps the stderr of a noisy process, says how much was dropped, and keeps its stdout events intact', async () => {
+    const { execution, lines } = await run('noisy');
+    const stderr = lines.filter((l) => l.kind === 'stderr');
+    const stored = stderr.filter((l) => !l.dropped);
+    expect(stored.length).toBeLessThanOrEqual(200);
+    expect(stored.reduce((n, l) => n + l.text.length, 0)).toBeLessThanOrEqual(32 * 1024);
+    expect(stderr.at(-1)).toMatchObject({ dropped: 5000 - stored.length });
+    expect(execution.result?.text).toBe('391');
+    expect(lines.filter((l) => l.kind === 'event').map((l) => l.kind === 'event' && l.event.type)).toEqual([
+      'system',
+      'text',
+      'result',
+    ]);
   });
 });

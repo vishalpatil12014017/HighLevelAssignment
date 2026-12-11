@@ -154,7 +154,7 @@ model TrialEvent {
   trialId String
   trial   Trial    @relation(fields: [trialId], references: [id], onDelete: Cascade)
   seq     Int
-  type    String /// system | text | tool_use | tool_result | result
+  type    String /// system | text | tool_use | tool_result | result | stderr | unknown
   payload Json
   at      DateTime
 

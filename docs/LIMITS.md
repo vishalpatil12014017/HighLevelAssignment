@@ -34,6 +34,13 @@ limit says what it means, what is done about it now, and what would fix it. Deci
 - **Hermes starts a background helper.** On macOS, Hermes launches its gateway through
   `osascript` and `launchd`. The runner stops the gateway before and after each run (D12).
 
+- **Stderr redaction is pattern-based.** Configured provider keys are masked by value, and
+  common key shapes by pattern (D73).
+  - *Impact:* a secret in an unusual format (a key of another service with no recognisable
+    prefix, or a key split across two lines) would be stored in the trial's stderr rows.
+  - *Fix:* redact every value of the trial's environment by value, and let a run turn stderr
+    storage off.
+
 ## 2. How far to trust the results
 
 - **Small suites can only detect large differences.** With 15 tasks, the report notes that
@@ -88,6 +95,11 @@ limit says what it means, what is done about it now, and what would fix it. Deci
 
 - **One machine.** Results are stored in a local SQLite file; there is no scheduling, queue or
   shared server.
+
+- **Stderr is capped per trial** at 200 lines, 1,000 characters a line and 32 KiB (D73).
+  - *Impact:* a very chatty trial keeps only its first lines; the last row says how many were
+    dropped, and the trial's error still ends with the last 4,000 characters.
+  - *Fix:* keep the first and the last lines (a head and a tail), or write full stderr to a file.
 
 - **Tested environment.** Real runs were made with Hermes Agent v0.23.6 on macOS. The test suite
   also runs on Linux in CI; Windows is not tested. A newer Hermes may change command-line flags

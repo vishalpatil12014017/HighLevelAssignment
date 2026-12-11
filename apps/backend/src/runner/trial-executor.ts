@@ -4,12 +4,14 @@ import { createInterface } from 'node:readline';
 import { Injectable } from '@nestjs/common';
 import type { FixtureFile, HermesEvent, HermesEventOf, SnapshotConfig, SnapshotTask } from '@evals/shared';
 import { killProcessGroup } from '../common/process.js';
+import { redactorFor, stripControl } from '../common/redact.js';
 import { AppConfig } from '../config/app-config.js';
 import { hermesProviderOf, isProviderName, PROVIDERS } from '../providers/providers.js';
 import { HermesCli } from './hermes/hermes-cli.js';
 import { parseEventLine, type ParsedLine } from './hermes/hermes-events.js';
 import { writeProfile } from './hermes/hermes-profile.js';
 import { HermesRootService } from './hermes/hermes-root.service.js';
+import { STDERR_LIMITS, StderrStream, type StderrLine } from './stderr-stream.js';
 
 const MAX_STDERR_CHARS = 4000;
 
@@ -34,20 +36,31 @@ export interface Execution {
   workspaceDir: string;
 }
 
+/** A line passed to the caller while Hermes runs: a stdout line (event or unknown) or a stderr line. */
+export type OutputLine = ParsedLine | StderrLine;
+
 @Injectable()
 export class TrialExecutor {
+  private readonly redact: (text: string) => string;
+
   constructor(
     private readonly config: AppConfig,
     private readonly root: HermesRootService,
     private readonly cli: HermesCli,
-  ) {}
+  ) {
+    this.redact = redactorFor(config);
+  }
 
   trialDir(job: Pick<TrialJob, 'runId' | 'trialId'>): string {
     return path.join(this.config.runner.trialFilesDir, job.runId, job.trialId);
   }
 
-  /** Prepares the profile and workspace, runs Hermes once, and passes every output line to `onLine`. */
-  async execute(job: TrialJob, onLine: (line: ParsedLine) => Promise<void>, signal: AbortSignal): Promise<Execution> {
+  /**
+   * Prepares the profile and workspace, runs Hermes once, and passes every output line to `onLine`:
+   * stdout lines, and stderr lines (cleaned, redacted, capped). Only stdout events go into
+   * `events`, which is what scoring and the integrity check read.
+   */
+  async execute(job: TrialJob, onLine: (line: OutputLine) => Promise<void>, signal: AbortSignal): Promise<Execution> {
     const trialDir = this.trialDir(job);
     const workspaceDir = path.join(trialDir, 'workspace');
     const profileDir = this.root.profileDir(job.profileName);
@@ -76,12 +89,20 @@ export class TrialExecutor {
     let stderrTail = '';
     let endedBy: Execution['endedBy'] = 'exit';
 
+    // Lines from both pipes are handled one after another, so they are stored in arrival order with one seq.
+    let pending = Promise.resolve();
+    const stderr = new StderrStream(
+      STDERR_LIMITS,
+      (text) => this.redact(stripControl(text)),
+      (line) => {
+        pending = pending.then(() => onLine(line));
+      },
+    );
     child.stderr.on('data', (chunk: Buffer) => {
       stderrTail = (stderrTail + chunk.toString('utf8')).slice(-MAX_STDERR_CHARS);
+      stderr.push(chunk);
     });
 
-    // Lines are handled one after another, so events are stored in order.
-    let pending = Promise.resolve();
     createInterface({ input: child.stdout }).on('line', (raw) => {
       const line = parseEventLine(raw);
       if (!line) return;
@@ -110,6 +131,7 @@ export class TrialExecutor {
     });
     clearTimeout(timer);
     signal.removeEventListener('abort', onAbort);
+    stderr.end(); // a last line without a newline, and the "N more lines" marker; also after a kill
     await pending;
     return { events, result, exitCode, stderrTail, endedBy, workspaceDir };
   }

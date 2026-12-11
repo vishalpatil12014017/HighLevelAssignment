@@ -73,7 +73,7 @@ scripts/          setup check and helper scripts
 - **Experiment** — suite + configs to compare + trials per task
 - **Run** — one experiment execution
 - **Trial** — one task × one config × one repetition (status, tokens, cost, duration)
-- **TrialEvent** — ordered events from Hermes (text, tool_use, tool_result, result)
+- **TrialEvent** — ordered events from Hermes (text, tool_use, tool_result, result), plus its stderr lines
 - **Score** — scorer type, pass/fail, score 0–1, reason
 
 ## 7. Scoring types

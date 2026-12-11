@@ -330,4 +330,97 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
     await waitForRun(app, first.body.id);
     await api().post('/api/experiments/does-not-exist/runs').expect(404);
   });
+  describe('stderr', () => {
+    type Row = { seq: number; type: string; payload: { text?: string; dropped?: number } };
+    const stderrOf = (detail: { events: Row[] }) => detail.events.filter((e) => e.type === 'stderr');
+    const expectContiguous = (detail: { events: Row[] }) =>
+      expect(detail.events.map((e) => e.seq)).toEqual(detail.events.map((_, i) => i));
+
+    it('stores stderr as capped, redacted rows next to the stream, without touching scoring', async () => {
+      const run = await waitForRun(
+        app,
+        await startRun({
+          tasks: [
+            { slug: 'noisy', prompt: 'SCENARIO:noisy', scorers: exact391 },
+            { slug: 'leak', prompt: 'SCENARIO:leak', scorers: exact391 },
+            { slug: 'progress', prompt: 'SCENARIO:progress', scorers: exact391 },
+            { slug: 'long_line', prompt: 'SCENARIO:long_line', scorers: exact391 },
+            { slug: 'crash', prompt: 'SCENARIO:crash', scorers: exact391 },
+          ],
+          configs: [{ slug: 'haiku' }],
+        }),
+      );
+
+      // A chatty process: stdout events are all there, stderr stops at the cap with one marker.
+      const noisy = await trialDetail(trialOf(run, 'noisy').id);
+      expect(trialOf(run, 'noisy').status).toBe('passed');
+      expect(noisy.events.filter((e: Row) => e.type !== 'stderr').map((e: Row) => e.type)).toEqual([
+        'system',
+        'text',
+        'result',
+      ]);
+      const rows = stderrOf(noisy);
+      const stored = rows.filter((e) => !e.payload.dropped);
+      expect(stored.length).toBeGreaterThan(0);
+      expect(stored.length).toBeLessThanOrEqual(200);
+      expect(rows.at(-1)!.payload.dropped).toBe(5000 - stored.length);
+      expectContiguous(noisy);
+
+      // The provider key never reaches the database or the API, in rows or in the error.
+      const leak = await trialDetail(trialOf(run, 'leak').id);
+      expect(JSON.stringify(leak)).not.toContain('test-anthropic-key');
+      expect(JSON.stringify(await api().get(`/api/runs/${run.id}`).expect(200))).not.toContain('test-anthropic-key');
+      expect(stderrOf(leak).map((e) => e.payload.text)).toEqual([
+        'request failed: Authorization: Bearer [redacted]',
+        'retrying with api_key=[redacted]',
+      ]);
+      expect(leak.error).toContain('[redacted]');
+
+      const progress = await trialDetail(trialOf(run, 'progress').id);
+      expect(stderrOf(progress).map((e) => e.payload.text)).toEqual(['done', 'last words']);
+
+      const longLine = stderrOf(await trialDetail(trialOf(run, 'long_line').id));
+      expect(longLine).toHaveLength(1);
+      expect(longLine[0]!.payload.text!.length).toBeLessThanOrEqual(1001);
+      expect(longLine[0]!.payload.text!.endsWith('…')).toBe(true);
+
+      const crash = await trialDetail(trialOf(run, 'crash').id);
+      expect(crash.error).toContain('boom: model unavailable');
+      expect(stderrOf(crash).map((e) => e.payload.text)).toEqual(['boom: model unavailable']);
+    });
+
+    it('stops writing stderr once a noisy trial has timed out', async () => {
+      const run = await waitForRun(
+        app,
+        await startRun({
+          tasks: [{ slug: 'hang_noisy', prompt: 'SCENARIO:hang_noisy', timeoutSec: 1, scorers: exact391 }],
+          configs: [{ slug: 'haiku' }],
+        }),
+      );
+      expect(run.trials[0]!.status).toBe('timeout');
+      const trialId = run.trials[0]!.id;
+      const count = await prisma.trialEvent.count({ where: { trialId } });
+      expect(count).toBeGreaterThan(0);
+      expect(count).toBeLessThanOrEqual(201);
+      await sleep(300);
+      expect(await prisma.trialEvent.count({ where: { trialId } })).toBe(count);
+    });
+
+    it('still finishes and scores a trial when stderr rows cannot be stored', async () => {
+      const create = prisma.trialEvent.create.bind(prisma.trialEvent);
+      vi.spyOn(prisma.trialEvent, 'create').mockImplementation(((args: { data: { type: string } }) =>
+        args.data.type === 'stderr' ? Promise.reject(new Error('disk full')) : create(args as never)) as never);
+      const run = await waitForRun(
+        app,
+        await startRun({
+          tasks: [{ slug: 'noisy', prompt: 'SCENARIO:noisy', scorers: exact391 }],
+          configs: [{ slug: 'haiku' }],
+        }),
+      );
+      expect(run.trials[0]!.status).toBe('passed');
+      const detail = await trialDetail(run.trials[0]!.id);
+      expect(stderrOf(detail)).toEqual([]);
+      expectContiguous(detail); // no gaps where the stderr rows would have been
+    });
+  });
 });
