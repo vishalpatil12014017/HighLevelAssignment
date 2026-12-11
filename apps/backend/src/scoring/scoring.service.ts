@@ -13,12 +13,33 @@ export class ScoringService {
   constructor(private readonly llmJudge: LlmJudgeScorer) {}
 
   /**
-   * Runs a task's scorers in order and combines them into one verdict.
-   * A scorer that throws is recorded as a failed score with the error; it never aborts the trial.
+   * Runs a task's scorers and combines them into one verdict. Cheap checks run first, the judge
+   * last (see `tier`), so a judge marked `skipIfRequiredFails` can be skipped once a required
+   * check has failed. Results keep the task's order. A scorer that throws is recorded as a failed
+   * score with the error; it never aborts the trial, and it does not skip a judge.
    */
   async scoreTrial(scorers: ScorerDefinition[], outcome: TrialOutcome, ctx: ScoringContext): Promise<TrialVerdict> {
-    const results: ScoreResult[] = [];
-    for (const def of scorers) {
+    const results = new Array<ScoreResult>(scorers.length);
+    const order = scorers
+      .map((def, index) => ({ def, index }))
+      .sort((a, b) => tier(a.def) - tier(b.def) || a.index - b.index);
+    /** The first required check (not a judge) that failed: the trial cannot pass any more. */
+    let failedRequired: string | undefined;
+    for (const { def, index } of order) {
+      const name = def.name ?? def.type;
+      if (def.type === 'llm_judge' && def.skipIfRequiredFails && failedRequired) {
+        results[index] = {
+          scorer: def.type,
+          name,
+          required: def.required,
+          passed: false,
+          value: 0,
+          reason: `Not run: the required check "${failedRequired}" already failed, so the trial cannot pass.`,
+          details: { skipped: true, skippedAfter: failedRequired },
+          skipped: true,
+        };
+        continue;
+      }
       let result: ScoreCheck;
       try {
         result = await this.run(def, outcome, ctx);
@@ -26,7 +47,10 @@ export class ScoringService {
         const message = err instanceof Error ? err.message : String(err);
         result = { passed: false, value: 0, reason: `Scorer error: ${message}`, details: { scorerError: true } };
       }
-      results.push({ scorer: def.type, name: def.name ?? def.type, required: def.required, ...result });
+      results[index] = { scorer: def.type, name, required: def.required, ...result };
+      if (def.required && def.type !== 'llm_judge' && !result.passed && result.details?.scorerError !== true) {
+        failedRequired ??= name;
+      }
     }
     return combineResults(results);
   }
@@ -49,10 +73,23 @@ export class ScoringService {
   }
 }
 
-/** A trial passes when every required scorer passes; its score is the mean of all scorer values. */
+/**
+ * When a scorer runs: checks that read only the answer and the events first, then file and
+ * command checks (in task order: a command may write a file a later check reads), the judge last.
+ */
+function tier(def: ScorerDefinition): number {
+  if (def.type === 'llm_judge') return 2;
+  return def.type === 'file' || def.type === 'command' ? 1 : 0;
+}
+
+/**
+ * A trial passes when every required scorer passes; its score is the mean of the values of the
+ * scorers that ran. A skipped judge is left out rather than counted as 0: it gave no grade.
+ */
 export function combineResults(results: ScoreResult[]): TrialVerdict {
   const required = results.filter((r) => r.required);
   const passed = required.length > 0 && required.every((r) => r.passed);
-  const score = results.length ? results.reduce((sum, r) => sum + r.value, 0) / results.length : 0;
+  const ran = results.filter((r) => !r.skipped);
+  const score = ran.length ? ran.reduce((sum, r) => sum + r.value, 0) / ran.length : 0;
   return { passed, score, results };
 }

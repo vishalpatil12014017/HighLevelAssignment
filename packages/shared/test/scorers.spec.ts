@@ -41,3 +41,15 @@ describe('scorer definitions', () => {
     expect(ScorerListSchema.safeParse(list).success).toBe(false);
   });
 });
+
+describe('judge short-circuit flag', () => {
+  it('is off unless a task turns it on, so existing tasks and old run snapshots parse unchanged', () => {
+    expect(ScorerDefinitionSchema.parse({ type: 'llm_judge', rubric: 'r' })).toMatchObject({
+      skipIfRequiredFails: false,
+    });
+    expect(ScorerDefinitionSchema.parse({ type: 'llm_judge', rubric: 'r', skipIfRequiredFails: true })).toMatchObject({
+      skipIfRequiredFails: true,
+    });
+    expect(parse({ type: 'llm_judge', rubric: 'r', skipIfRequiredFails: 'yes' }).success).toBe(false);
+  });
+});

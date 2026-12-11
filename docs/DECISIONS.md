@@ -148,7 +148,8 @@ Each entry records what we chose, why, and what we rejected.
 - **Follow-up:** recheck when Prisma releases an update; listed in LIMITS.md.
 
 ## D22. Trial verdict: all required scorers must pass
-- Pass = every required scorer passed; score = mean of all scorer values (0–1).
+- Pass = every required scorer passed; score = mean of all scorer values (0–1). A judge skipped
+  by short-circuit (D75) is left out of the mean.
 - **Why:** simple to explain and audit; optional scorers add signal without failing a trial.
 - **Rejected:** weighted thresholds (harder to explain, weights are arbitrary).
 
@@ -483,6 +484,27 @@ Each entry records what we chose, why, and what we rejected.
   model grades it). The report's per-task rows carry these kinds (`judgedBy`).
 - **Why:** whether a task is graded by a fixed rule or by another model changes how much to
   trust a difference on it, so a reader should see it without opening the task.
+
+## D75. A judge can be skipped once a required check has failed
+- An `llm_judge` scorer may set `skipIfRequiredFails: true` (default false, so every existing
+  task scores as before). Scorers then run cheapest first: checks of the answer and the events
+  (exact, regex, tool use), then file and command checks in task order (a command may write a
+  file a later check reads), the judge last. Once a required check that is not a judge has
+  failed, the trial cannot pass, so a flagged judge is not called: its row says "Not run",
+  with `details.skipped`, and costs nothing.
+- **Pass/fail never changes**, so pass rates and verdicts do not either. **The score is the mean
+  of the checks that ran:** a skipped judge is left out rather than counted as 0, because it
+  gave no grade. Results and stored score rows keep the task's order.
+- **What does not skip a judge:** a failed optional check, a scorer that broke (`scorerError`:
+  not evidence about the agent, and the trial is excluded anyway), and another judge. Commands
+  are run, not skipped: their test output is the best diagnostic of a failed coding trial.
+- The report counts skipped judges per configuration (`judgesSkipped`), and the method text
+  says that they are not in the score. The flag is set in YAML or through the API.
+- **Why:** a judge call costs about ten times a cheap agent trial, and on a trial that has
+  already failed it only moves the score.
+- **Trade-off:** a trial that fails its required check also loses the judge's partial credit, so
+  a configuration that fails such checks more often gets a lower mean score; `scoreDiff` across
+  runs with and without the flag is not comparable.
 
 ## Assumptions
 - A1. The reviewer has an API key for at least one supported provider, or a local

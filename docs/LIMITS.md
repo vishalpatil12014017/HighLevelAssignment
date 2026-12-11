@@ -71,6 +71,8 @@ limit says what it means, what is done about it now, and what would fix it. Deci
   - In the main experiment the judge (Sonnet 5.5) was also one of the compared models, and
     models tend to rate their own style higher. This affects the 3 writing tasks of 15.
   - A judge sees source material only when a task lists it as a reference file (D57).
+  - A judge skipped by short-circuit gives no grade (D75), so scores of tasks that use the flag
+    are not comparable with runs made without it. No task in the shipped suites uses it yet.
   - *Fix:* a judge from a third vendor, and grading each answer more than once.
 
 - **Costs are estimates.** They are computed from the token counts Hermes reports, not from

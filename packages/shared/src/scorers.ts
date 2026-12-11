@@ -101,6 +101,12 @@ export const LlmJudgeScorerSchema = z.object({
    * workspace, so the agent cannot change what the judge checks against.
    */
   referenceFiles: z.array(WorkspacePath).default([]),
+  /**
+   * Skip this judge when a required check that is not a judge has already failed: the trial
+   * cannot pass, so the judge (a paid call) would only change the score. A skipped judge is left
+   * out of the trial's score.
+   */
+  skipIfRequiredFails: z.boolean().default(false),
 });
 
 export const ScorerDefinitionSchema = z.discriminatedUnion('type', [

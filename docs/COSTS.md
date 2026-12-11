@@ -66,6 +66,8 @@ trials        = tasks × repetitions × configurations
 cost          ≈ Σ (each configuration's trials × its cost per trial)
               + judged answers × judge cost per answer
 judged answers = judged tasks × repetitions × configurations
+saved          ≈ judged answers that fail a required check first × judge cost per answer
+                 (only for judges with skipIfRequiredFails, D75)
 ```
 
 **Checked against a real run.** The graded experiment, GPT-4.1 Nano vs Sonnet 5.5 (15 tasks,

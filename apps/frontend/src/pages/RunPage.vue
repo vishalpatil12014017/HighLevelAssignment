@@ -181,7 +181,8 @@ async function confirmCancel(): Promise<void> {
           <CardTitle>Per configuration</CardTitle>
           <CardDescription>
             Error and timeout count as failures. Excluded: cancelled trials, broken scorers, and invalid trials (the
-            agent reached the evaluation's own files).
+            agent reached the evaluation's own files). A judge skipped because a required check already failed is left
+            out of that trial's score.
           </CardDescription>
         </CardHeader>
         <CardContent class="space-y-4">
@@ -222,9 +223,12 @@ async function confirmCancel(): Promise<void> {
                 <TableCell class="text-right tabular-nums">{{
                   c.passRateCi ? `${pct(c.passRateCi.low)}–${pct(c.passRateCi.high)}` : '—'
                 }}</TableCell>
-                <TableCell class="text-right tabular-nums">{{
-                  c.meanScore === null ? '—' : c.meanScore.toFixed(2)
-                }}</TableCell>
+                <TableCell class="text-right tabular-nums"
+                  >{{ c.meanScore === null ? '—' : c.meanScore.toFixed(2)
+                  }}<span v-if="c.judgesSkipped" class="block text-xs text-muted-foreground"
+                    >{{ c.judgesSkipped }} judge skipped</span
+                  ></TableCell
+                >
                 <TableCell class="text-right tabular-nums"
                   >{{ c.statusCounts.error }} / {{ c.statusCounts.timeout }} / {{ c.statusCounts.invalid }}</TableCell
                 >

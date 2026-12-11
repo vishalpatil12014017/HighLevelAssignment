@@ -31,9 +31,17 @@ export class ReportService {
       run.id,
       run.status,
       snapshot,
-      run.trials.map(({ scores, ...t }) => ({ ...t, scorerError: scores.some((s) => isScorerError(s.details)) })),
+      run.trials.map(({ scores, ...t }) => ({
+        ...t,
+        scorerError: scores.some((s) => isScorerError(s.details)),
+        judgeSkipped: scores.some((s) => isSkipped(s.details)),
+      })),
     );
   }
+}
+
+function isSkipped(details: unknown): boolean {
+  return typeof details === 'object' && details !== null && (details as { skipped?: unknown }).skipped === true;
 }
 
 function isScorerError(details: unknown): boolean {

@@ -10,6 +10,8 @@ export const ScoreResultSchema = z.object({
   value: z.number().min(0).max(1),
   reason: z.string(),
   details: z.record(z.string(), z.unknown()).optional(),
+  /** Not run (a judge skipped because a required check failed); stored as `details.skipped`. */
+  skipped: z.boolean().optional(),
 });
 
 export type ScoreResult = z.output<typeof ScoreResultSchema>;
@@ -17,7 +19,7 @@ export type ScoreResult = z.output<typeof ScoreResultSchema>;
 /** Combined verdict for a trial. */
 export interface TrialVerdict {
   passed: boolean;
-  /** Mean of all scorer values, 0..1. */
+  /** Mean of the values of the scorers that ran (a skipped judge is left out), 0..1. */
   score: number;
   results: ScoreResult[];
 }

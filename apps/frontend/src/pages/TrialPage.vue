@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, CircleCheck, CircleX } from '@lucide/vue';
+import { ArrowLeft, CircleCheck, CircleMinus, CircleX } from '@lucide/vue';
 import { computed } from 'vue';
 import { useTrial } from '@/api/queries';
 import EventTimeline from '@/components/EventTimeline.vue';
@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useRunStream } from '@/composables/useRunStream';
+import { checkState, type CheckState } from '@/lib/checks';
 import { duration, tokens, usd } from '@/lib/format';
 
 const props = defineProps<{ id: string }>();
@@ -18,7 +19,12 @@ const t = computed(() => trial.data.value);
 const running = computed(() => ['queued', 'running'].includes(t.value?.status ?? ''));
 useRunStream(() => t.value?.runId, running);
 
-const failedRequired = computed(() => (t.value?.scores ?? []).filter((s) => s.required && !s.passed));
+const failedRequired = computed(() => (t.value?.scores ?? []).filter((s) => s.required && checkState(s) === 'failed'));
+const CHECK_LOOK: Record<CheckState, { icon: typeof CircleCheck; color: string; label: string }> = {
+  passed: { icon: CircleCheck, color: 'var(--status-good)', label: 'Passed' },
+  failed: { icon: CircleX, color: 'var(--status-critical)', label: 'Failed' },
+  not_run: { icon: CircleMinus, color: 'var(--muted-foreground)', label: 'Not run' },
+};
 const pretty = (value: unknown): string => JSON.stringify(value, null, 2);
 </script>
 
@@ -68,7 +74,11 @@ const pretty = (value: unknown): string => JSON.stringify(value, null, 2);
             >Tokens {{ tokens(t.inputTokens) }} in ({{ tokens(t.cacheReadTokens) }} cached) /
             {{ tokens(t.outputTokens) }} out</span
           >
-          <span>Cost {{ usd(t.costUsd) }} agent + {{ usd(t.judgeCostUsd) }} judge</span>
+          <span
+            >Cost {{ usd(t.costUsd) }} agent + {{ usd(t.judgeCostUsd) }} judge{{
+              t.scores.some((s) => checkState(s) === 'not_run') ? ' (judge not run)' : ''
+            }}</span
+          >
           <span v-if="t.exitCode !== null">Exit code {{ t.exitCode }}</span>
         </div>
       </CardContent>
@@ -92,15 +102,17 @@ const pretty = (value: unknown): string => JSON.stringify(value, null, 2);
               <li v-for="s in t.scores" :key="s.id" class="space-y-1 py-3 text-sm">
                 <p class="flex flex-wrap items-center gap-2">
                   <component
-                    :is="s.passed ? CircleCheck : CircleX"
+                    :is="CHECK_LOOK[checkState(s)].icon"
                     class="size-4"
-                    :style="{ color: s.passed ? 'var(--status-good)' : 'var(--status-critical)' }"
+                    :style="{ color: CHECK_LOOK[checkState(s)].color }"
                     aria-hidden="true"
                   />
-                  <strong>{{ s.passed ? 'Passed' : 'Failed' }}:</strong> {{ s.name }}
+                  <strong>{{ CHECK_LOOK[checkState(s)].label }}:</strong> {{ s.name }}
                   <Badge variant="secondary">{{ s.scorer }}</Badge>
                   <Badge v-if="!s.required" variant="outline">optional</Badge>
-                  <span class="text-muted-foreground tabular-nums">score {{ s.value.toFixed(2) }}</span>
+                  <span v-if="checkState(s) !== 'not_run'" class="text-muted-foreground tabular-nums"
+                    >score {{ s.value.toFixed(2) }}</span
+                  >
                 </p>
                 <p class="pl-6">{{ s.reason }}</p>
                 <details v-if="s.details" class="pl-6">

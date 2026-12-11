@@ -86,8 +86,9 @@ Experiment ─< ExperimentConfig >─────────────┘   (
      process group, with a filtered environment;
    - store every event as it arrives and notify the UI (D43);
    - kill it if it runs past the task's time limit plus a grace period.
-6. **Score.** Every scorer runs, and the trial passes when all required scorers pass (D22).
-   Scorer failures are recorded, not thrown (D26).
+6. **Score.** Every scorer runs, cheapest first, and the trial passes when all required scorers
+   pass (D22). A judge marked `skipIfRequiredFails` is skipped once a required check has failed
+   (D75). Scorer failures are recorded, not thrown (D26).
 7. **Check integrity.** If the agent's tool calls or results touched the evaluation's own files
    or the app's API, the trial becomes `invalid` and is left out of the results (D54, D67).
 8. **Clean up.** Delete the trial's workspace and profile (events and scores stay), stop the

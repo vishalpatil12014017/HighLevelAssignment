@@ -21,7 +21,8 @@ the run inspector shows to explain a pass or fail.
 
 ## Trial verdict
 - **Pass** = every `required` scorer passed (a task must have at least one required scorer).
-- **Score** = mean of all scorer values.
+- **Score** = mean of the values of the scorers that ran; a judge with `skipIfRequiredFails: true`
+  is not called once a required check (not a judge) has failed, and is left out (D75).
 - A scorer that crashes (e.g. judge API down) is recorded as failed with
   `Scorer error: …` and `details.scorerError: true`; it never aborts the trial.
 

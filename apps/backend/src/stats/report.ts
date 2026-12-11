@@ -36,7 +36,7 @@ export const METHOD: ReportMethod = {
   verdictRule:
     'better if the 95% CI of the pass-rate difference is entirely above 0 and the permutation test gives p < 0.05; worse if the CI is entirely below 0 and p < 0.05; otherwise no significant difference',
   failures:
-    'error and timeout trials count as failures; cancelled, unfinished, scorer-error and invalid (integrity) trials are excluded',
+    "error and timeout trials count as failures; cancelled, unfinished, scorer-error and invalid (integrity) trials are excluded; a judge skipped because a required check failed is left out of that trial's score",
 };
 
 export interface ReportTrial {
@@ -49,6 +49,8 @@ export interface ReportTrial {
   durationMs: number | null;
   /** A scorer itself broke (e.g. judge API down) — not the agent's fault, so excluded. */
   scorerError: boolean;
+  /** A judge was skipped because a required check failed (D75). */
+  judgeSkipped?: boolean;
 }
 
 const COUNTED: ReadonlySet<string> = new Set(['passed', 'failed', 'error', 'timeout']);
@@ -171,6 +173,7 @@ function summarizeConfig(config: RunSnapshot['configs'][number], trials: ReportT
       perTrialUsd: finished.length ? (agentUsd + judgeUsd) / finished.length : null,
       unpricedTrials: finished.filter((t) => t.costUsd === null).length,
     },
+    judgesSkipped: finished.filter((t) => t.judgeSkipped).length,
     medianDurationMs: median(finished.map((t) => t.durationMs).filter((d): d is number => d !== null)),
   };
 }

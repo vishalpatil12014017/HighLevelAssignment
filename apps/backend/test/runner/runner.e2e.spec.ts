@@ -20,6 +20,7 @@ import { AppConfig } from '../../src/config/app-config.js';
 import { REPO_ROOT } from '../../src/config/paths.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
 import { ModelListService } from '../../src/providers/model-list.service.js';
+import { JudgeClientFactory } from '../../src/scoring/judge/judge-client.factory.js';
 import { RunEventsService, type RunStreamEvent } from '../../src/runner/run-events.service.js';
 import { RunScheduler } from '../../src/runner/run-scheduler.service.js';
 import { waitForRun, type RunView } from '../helpers/runs.js';
@@ -329,5 +330,37 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
     await api().post(`/api/runs/${first.body.id}/cancel`).expect(202);
     await waitForRun(app, first.body.id);
     await api().post('/api/experiments/does-not-exist/runs').expect(404);
+  });
+
+  it('skips a flagged judge once a required check failed, and charges nothing for it', async () => {
+    const grade = vi.fn(async () => ({ score: 0.9, reason: 'good', usage: { inputTokens: 1000, outputTokens: 100 } }));
+    vi.spyOn(app.get(JudgeClientFactory), 'create').mockReturnValue({ grade } as never);
+    const judge = { type: 'llm_judge', rubric: 'Is it right?', skipIfRequiredFails: true };
+    const run = await waitForRun(
+      app,
+      await startRun({
+        tasks: [
+          { slug: 'wrong', prompt: 'SCENARIO:ok', scorers: [{ type: 'exact', expected: '392' }, judge] },
+          { slug: 'right', prompt: 'SCENARIO:ok', scorers: [judge, { type: 'exact', expected: '391' }] },
+        ],
+        configs: [{ slug: 'haiku' }],
+      }),
+    );
+    expect(grade).toHaveBeenCalledTimes(1); // only for the trial that could still pass
+
+    const wrong = await trialDetail(trialOf(run, 'wrong').id);
+    expect(wrong.status).toBe('failed');
+    expect(wrong.judgeCostUsd).toBe(0);
+    expect(wrong.score).toBe(0);
+    expect(wrong.scores.map((s: { scorer: string }) => s.scorer)).toEqual(['exact', 'llm_judge']);
+    expect(wrong.scores[1]).toMatchObject({ passed: false, details: { skipped: true, skippedAfter: 'exact' } });
+
+    const right = await trialDetail(trialOf(run, 'right').id);
+    expect(right.status).toBe('passed');
+    expect(right.judgeCostUsd).toBeGreaterThan(0);
+    expect(right.scores.map((s: { scorer: string }) => s.scorer)).toEqual(['llm_judge', 'exact']); // task order
+
+    const report = (await api().get(`/api/runs/${run.id}/report`).expect(200)).body;
+    expect(report.configs[0]).toMatchObject({ judgesSkipped: 1, passRate: 0.5 });
   });
 });

@@ -92,6 +92,20 @@ describe('pricing', () => {
     expect(judgeCost([graded()], anthropic)).toBeCloseTo(12, 12); // built-in Sonnet price
     expect(judgeCost([graded('claude-haiku-5-5')], anthropic)).toBeCloseTo(0.6, 12); // fallback model's price
   });
+
+  it('charges nothing for a judge that was skipped', () => {
+    const skipped = {
+      scorer: 'llm_judge' as const,
+      name: 'j',
+      required: true,
+      passed: false,
+      value: 0,
+      reason: 'Not run',
+      details: { skipped: true, skippedAfter: 'exact' },
+      skipped: true,
+    };
+    expect(judgeCost([skipped], { provider: 'anthropic', model: 'claude-sonnet-5-5', price: null })).toBe(0);
+  });
 });
 
 describe('parseEventLine', () => {

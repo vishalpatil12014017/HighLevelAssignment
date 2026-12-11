@@ -171,4 +171,24 @@ describe('buildReport', () => {
     expect(report.tasks.map((t) => t.difficulty)).toEqual(labels);
     expect(buildReport('run', 'completed', snapshot(2), []).byDifficulty).toEqual([]);
   });
+
+  it('counts skipped judges per config without changing pass rates', () => {
+    const data: ReportTrial[] = [
+      ...trials('t0', 'a', 'failed', { judgeSkipped: true }),
+      ...trials('t0', 'b', 'passed'),
+      ...trials('t1', 'a', 'cancelled', { judgeSkipped: true }), // not finished: not counted
+      ...trials('t1', 'b', 'passed'),
+    ];
+    const gated = buildReport('run', 'completed', snapshot(2), data);
+    const plain = buildReport(
+      'run',
+      'completed',
+      snapshot(2),
+      data.map(({ judgeSkipped: _, ...t }) => t),
+    );
+    expect(gated.configs.map((c) => c.judgesSkipped)).toEqual([3, 0]);
+    expect(plain.configs.map((c) => c.judgesSkipped)).toEqual([0, 0]);
+    expect(gated.configs.map((c) => c.passRate)).toEqual(plain.configs.map((c) => c.passRate));
+    expect(gated.comparisons).toEqual(plain.comparisons);
+  });
 });
