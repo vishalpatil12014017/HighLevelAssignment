@@ -1,7 +1,7 @@
 import type { RunSnapshot, SnapshotConfig } from '@evals/shared';
 import { describe, expect, it } from 'vitest';
 import type { ReportTrial } from '../../src/stats/report.js';
-import { canonical, compareRuns, gateVerdict, type LoadedRun } from '../../src/stats/run-comparison.js';
+import { canonical, compareRuns, gateVerdict, underpowered, type LoadedRun } from '../../src/stats/run-comparison.js';
 
 interface RunSpec {
   id?: string;
@@ -198,6 +198,35 @@ describe('compareRuns', () => {
     expect(report.verdict).toBe('insufficient_data');
   });
 
+  it('does not pass when every task dropped but there are too few to show it', () => {
+    const report = gate(
+      run({ taskSlugs: slugs(5) }),
+      run({ idPrefix: 'r2', taskSlugs: slugs(5), result: () => 'failed' }),
+    );
+    expect(report.configs[0]!.comparison.passRateDiff).toBe(-1);
+    expect(report.configs[0]!.comparison.pValue).toBeCloseTo(2 / 32, 10);
+    expect(report.verdict).toBe('insufficient_data');
+  });
+
+  it('does not pass when shared tasks have no counted trial in one run, and lists them', () => {
+    // The candidate's trials on 8 of 10 tasks were invalid; the other 2 dropped.
+    const report = gate(run(), run({ idPrefix: 'r2', result: (_c, i) => (i < 8 ? 'invalid' : 'failed') }));
+    const c = report.configs[0]!;
+    expect(c.comparison.pairedTasks).toBe(2);
+    expect(c.unpairedTasks).toEqual(slugs(8));
+    expect(c.verdict).toBe('insufficient_data');
+    expect(report.notes.join(' ')).toContain('haiku: 8 shared task(s) have no counted trial in one of the runs');
+  });
+
+  it('reports error and timeout trials, which count as failures', () => {
+    const report = gate(
+      run({ result: (_c, i) => (i < 2 ? 'error' : 'passed') }),
+      run({ idPrefix: 'r2', result: (_c, i) => (i === 0 ? 'timeout' : 'passed') }),
+    );
+    expect(report.configs[0]!.errorTrials).toEqual({ baseline: 6, candidate: 3 });
+    expect(report.notes.join(' ')).toContain('haiku: 6 error or timeout trial(s) in the baseline, 3 in the candidate.');
+  });
+
   it('a regression in one config outranks insufficient data in another', () => {
     // haiku has every task in both runs; sonnet's tasks were all cancelled in the candidate run.
     const base = run({ configs: [{ slug: 'haiku' }, { slug: 'sonnet' }] });
@@ -226,8 +255,23 @@ describe('compareRuns', () => {
     expect(a.comparison.pValue).toBeCloseTo(2 / 64, 10);
     // ...but corrected for 3 configs it is 0.094, so not a regression.
     expect(a.pValueAdjusted).toBeCloseTo((3 * 2) / 64, 10);
-    expect(a.verdict).toBe('no_significant_change');
+    // Six tasks cannot show a drop at the corrected level even if every task dropped: not a pass.
+    expect(a.verdict).toBe('insufficient_data');
+    expect(report.verdict).toBe('insufficient_data');
     expect(report.notes).toContain('p-values are corrected for 3 configs (Holm).');
+    expect(report.notes).toContain(
+      'a: with 6 paired tasks and 3 configs corrected for, even a drop on every task could not reach p < 0.05, so the gate cannot pass it.',
+    );
+    // With 8 tasks the same single drop is corrected to 3 × 2/256 and is a regression.
+    const eight = gate(
+      run({ taskSlugs: slugs(8), configs: three }),
+      run({ idPrefix: 'r2', taskSlugs: slugs(8), configs: three, result: (c) => (c === 'a' ? 'failed' : 'passed') }),
+    );
+    expect(eight.configs.map((c) => c.verdict)).toEqual([
+      'regressed',
+      'no_significant_change',
+      'no_significant_change',
+    ]);
     // With one config the same data is a regression.
     const one = gate(
       run({ taskSlugs: slugs(6) }),
@@ -236,11 +280,11 @@ describe('compareRuns', () => {
     expect(one.verdict).toBe('regressed');
   });
 
-  it('never passes a run that did not complete, but still reports a regression', () => {
+  it('never passes a run that did not complete, overall or per config, but still reports a regression', () => {
     const cancelled = run({ idPrefix: 'r2', status: 'cancelled' });
     const pass = gate(run(), cancelled);
     expect(pass.partial).toBe(true);
-    expect(pass.configs[0]!.verdict).toBe('no_significant_change');
+    expect(pass.configs[0]!.verdict).toBe('insufficient_data');
     expect(pass.verdict).toBe('insufficient_data');
     expect(pass.notes[0]).toContain('baseline completed, candidate cancelled');
     const regressed = gate(run(), run({ idPrefix: 'r2', status: 'cancelled', result: failsFirst(10) }));
@@ -277,14 +321,38 @@ describe('gateVerdict', () => {
     notes: [],
   });
 
+  const ok = { tested: 1, unpairedTasks: 0, partial: false };
+
   it('needs both the adjusted p and the CI', () => {
-    expect(gateVerdict(stats(-0.3, -0.5, -0.1), 0.01, 0)).toBe('regressed');
-    expect(gateVerdict(stats(-0.3, -0.5, -0.1), 0.05, 0)).toBe('no_significant_change'); // p not below 0.05
-    expect(gateVerdict(stats(-0.3, -0.5, 0.1), 0.01, 0)).toBe('no_significant_change'); // CI crosses 0
-    expect(gateVerdict(stats(0.3, 0.1, 0.5), 0.01, 0)).toBe('improved');
-    expect(gateVerdict(stats(0.3, 0.1, 0.5), 0.01, 0.31)).toBe('no_significant_change');
-    expect(gateVerdict(stats(-0.3, -0.5, -0.1, 1), 0.01, 0)).toBe('insufficient_data');
-    expect(gateVerdict(stats(-0.3, -0.5, -0.1), null, 0)).toBe('insufficient_data');
+    expect(gateVerdict(stats(-0.3, -0.5, -0.1), 0.01, 0, ok)).toBe('regressed');
+    expect(gateVerdict(stats(-0.3, -0.5, -0.1), 0.05, 0, ok)).toBe('no_significant_change'); // p not below 0.05
+    expect(gateVerdict(stats(-0.3, -0.5, 0.1), 0.01, 0, ok)).toBe('no_significant_change'); // CI crosses 0
+    expect(gateVerdict(stats(0.3, 0.1, 0.5), 0.01, 0, ok)).toBe('improved');
+    expect(gateVerdict(stats(0.3, 0.1, 0.5), 0.01, 0.31, ok)).toBe('no_significant_change');
+    expect(gateVerdict(stats(-0.3, -0.5, -0.1, 1), 0.01, 0, ok)).toBe('insufficient_data');
+    expect(gateVerdict(stats(-0.3, -0.5, -0.1), null, 0, ok)).toBe('insufficient_data');
+  });
+
+  it('never passes on partial, missing or underpowered data, but always reports a regression', () => {
+    for (const guard of [
+      { ...ok, partial: true },
+      { ...ok, unpairedTasks: 1 },
+      { ...ok, tested: 64 }, // 2/2^10 × 64 ≥ 0.05
+    ]) {
+      expect(gateVerdict(stats(0, -0.1, 0.1), 0.9, 0, guard)).toBe('insufficient_data');
+      expect(gateVerdict(stats(0.3, 0.1, 0.5), 0.01, 0, guard)).toBe('insufficient_data');
+      expect(gateVerdict(stats(-0.3, -0.5, -0.1), 0.01, 0, guard)).toBe('regressed');
+    }
+    expect(gateVerdict(stats(0, -0.1, 0.1, 5), 0.9, 0, ok)).toBe('insufficient_data'); // 2/32 ≥ 0.05
+  });
+});
+
+describe('underpowered', () => {
+  it('is true when a drop on every task could not reach p < 0.05 after the correction', () => {
+    expect(underpowered(5, 1)).toBe(true); // best p 0.0625
+    expect(underpowered(6, 1)).toBe(false); // 0.031
+    expect(underpowered(6, 2)).toBe(true); // 0.0625 corrected
+    expect(underpowered(7, 2)).toBe(false); // 0.031 corrected
   });
 });
 

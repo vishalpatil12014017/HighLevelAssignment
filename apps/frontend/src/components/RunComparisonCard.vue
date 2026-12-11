@@ -16,10 +16,16 @@ const props = defineProps<{ runId: string; runStatus: string; runs: RunSummary[]
 const route = useRoute();
 const router = useRouter();
 
-const choices = computed(() => baselineChoices(props.runs, props.runId));
+const completed = computed(() => baselineChoices(props.runs, props.runId));
 const baseline = computed(() => {
   const asked = typeof route.query.baseline === 'string' ? route.query.baseline : undefined;
-  return asked ?? defaultBaselineId(props.runs, props.runId) ?? choices.value[0]?.id;
+  return asked ?? defaultBaselineId(props.runs, props.runId) ?? completed.value[0]?.id;
+});
+/** The completed runs, plus a ?baseline= run that is not among them, so the select always shows what is compared. */
+const choices = computed(() => {
+  const options = completed.value.map((r) => ({ id: r.id, label: dateTime(r.startedAt ?? r.createdAt) }));
+  const id = baseline.value;
+  return id && !options.some((o) => o.id === id) ? [...options, { id, label: `Run ${id.slice(0, 8)}` }] : options;
 });
 const comparison = useRunComparison(
   () => props.runId,
@@ -37,9 +43,9 @@ function choose(event: Event): void {
 <template>
   <Card v-if="choices.length">
     <CardHeader>
-      <CardDescription>Did any configuration get worse than in an earlier run of this experiment?</CardDescription>
+      <CardDescription>Did any configuration get worse than in another run of this experiment?</CardDescription>
       <CardTitle class="flex flex-wrap items-center gap-3">
-        Compared with an earlier run
+        Compared with another run
         <VerdictBadge v-if="report" :verdict="report.verdict" />
       </CardTitle>
     </CardHeader>
@@ -47,7 +53,7 @@ function choose(event: Event): void {
       <label class="flex flex-wrap items-center gap-2 text-sm">
         Baseline run
         <select :class="selectClass" class="w-auto" :value="baseline" aria-label="Baseline run" @change="choose">
-          <option v-for="r in choices" :key="r.id" :value="r.id">{{ dateTime(r.startedAt ?? r.createdAt) }}</option>
+          <option v-for="r in choices" :key="r.id" :value="r.id">{{ r.label }}</option>
         </select>
       </label>
       <ProblemsAlert :error="comparison.error.value" />
@@ -74,6 +80,9 @@ function choose(event: Event): void {
             :high="c.comparison.passRateDiffCi?.high ?? null"
             :label="`${c.name}: this run − baseline`"
           />
+          <ul v-if="c.comparison.notes.length" class="list-disc pl-5 text-xs text-muted-foreground">
+            <li v-for="note in c.comparison.notes" :key="note">{{ note }}</li>
+          </ul>
         </div>
         <ul v-if="report.notes.length" class="list-disc pl-5 text-xs text-muted-foreground">
           <li v-for="note in report.notes" :key="note">{{ note }}</li>

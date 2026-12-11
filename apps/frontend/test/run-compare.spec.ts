@@ -128,6 +128,23 @@ describe('RunComparisonCard', () => {
     expect(wrapper.text()).toContain('Run r1 is failed');
   });
 
+  it('shows a ?baseline= run that is not among the completed runs in the select', async () => {
+    const { wrapper } = await renderCard('completed', { baseline: 'r3' });
+    expect(requested).toEqual(['/api/runs/r4/compare/r3']);
+    const select = wrapper.find('select').element as HTMLSelectElement;
+    expect(select.value).toBe('r3');
+    expect(select.selectedOptions[0]!.textContent).toBe('Run r3');
+  });
+
+  it('shows the per-config notes', async () => {
+    COMPARISON.configs[0]!.comparison.notes = [
+      'With 10 tasks, differences smaller than about 30 percentage points are unlikely to be detected.',
+    ] as never;
+    const { wrapper } = await renderCard();
+    expect(wrapper.text()).toContain('differences smaller than about 30 percentage points');
+    COMPARISON.configs[0]!.comparison.notes = [];
+  });
+
   it('shows nothing when there is no other completed run', async () => {
     vi.stubGlobal('fetch', vi.fn());
     const router = createRouter({

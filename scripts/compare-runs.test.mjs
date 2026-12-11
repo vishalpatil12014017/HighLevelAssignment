@@ -18,6 +18,13 @@ const report = (verdict) => ({
   ],
   notes: ['Hermes version differs: a → b.'],
 });
+report.withConfigNote = (verdict) => {
+  const r = report(verdict);
+  r.configs[0].comparison.notes = [
+    'With 10 tasks, differences smaller than about 30 percentage points are unlikely to be detected.',
+  ];
+  return r;
+};
 
 test('exit codes: pass 0, regression 1, inconclusive 2 unless allowed', () => {
   assert.equal(exitCodeFor(report('no_significant_change')), 0);
@@ -50,6 +57,10 @@ test('prints one line per config and the notes', () => {
   assert.match(text, /haiku: regressed, pass rate -50\.0 pts \(95% CI -80\.0 pts to -20\.0 pts\), p 0\.002/);
   assert.match(text, /changed: model/);
   assert.match(text, /note: Hermes version differs/);
+  assert.match(
+    formatReport(report.withConfigNote('no_significant_change')),
+    /haiku: With 10 tasks, differences smaller/,
+  );
 });
 
 async function withServer(handler, fn) {
@@ -98,6 +109,13 @@ test('exits 3 when the API refuses, is down, or the usage is wrong', async () =>
     (baseUrl) => main(['r2', 'r1'], { baseUrl, log: () => {}, error }),
   );
   assert.equal(crashed, 3);
+
+  const notJson = await withServer(
+    (_req, res) => res.end('<html>a proxy page</html>'),
+    (baseUrl) => main(['r2', 'r1'], { baseUrl, log: () => {}, error }),
+  );
+  assert.equal(notJson, 3);
+  assert.match(errors.at(-1), /did not return a comparison/);
 
   const down = await main(['r2', 'r1'], { baseUrl: 'http://127.0.0.1:1', log: () => {}, error });
   assert.equal(down, 3);

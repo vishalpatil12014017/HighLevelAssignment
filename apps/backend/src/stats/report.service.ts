@@ -6,7 +6,14 @@ import { buildReport } from './report.js';
 import { compareRuns, type LoadedRun } from './run-comparison.js';
 
 const CompareQuerySchema = z.object({
-  minDrop: z.coerce.number().min(0).max(1).default(0),
+  // An empty value is refused rather than read as 0.
+  minDrop: z
+    .string()
+    .trim()
+    .min(1, 'minDrop must be a number from 0 to 1')
+    .transform(Number)
+    .pipe(z.number().min(0).max(1))
+    .optional(),
   allowPartial: z.enum(['true', 'false']).default('false'),
 });
 
@@ -56,7 +63,7 @@ export class ReportService {
     if (!base.snapshot.configs.some((b) => cand.snapshot.configs.some((c) => c.slug === b.slug))) {
       throw new BadRequestException('The runs have no configuration in common.');
     }
-    return compareRuns(base, cand, { minDrop: parsed.data.minDrop });
+    return compareRuns(base, cand, { minDrop: parsed.data.minDrop ?? 0 });
   }
 
   private async loadRun(runId: string): Promise<LoadedRun> {

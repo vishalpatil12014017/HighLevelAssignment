@@ -111,6 +111,10 @@ export interface ConfigGate {
   verdict: GateVerdict;
   /** Config fields that differ between the two runs' snapshots, e.g. ['model', 'skills']. */
   changedFields: string[];
+  /** Tasks both runs have that this config has no counted trial for in one of them (left out). */
+  unpairedTasks: string[];
+  /** Error and timeout trials on the shared tasks; they count as failures (D36). */
+  errorTrials: { baseline: number; candidate: number };
 }
 
 export interface RunComparisonReport {
@@ -136,5 +140,6 @@ export interface RunComparisonReport {
     judge: { baseline: string; candidate: string };
   };
   notes: string[];
-  method: ReportMethod & { multipleComparisons: string; gateRule: string };
+  /** `verdictRule` is the gate's rule here, not the per-run report's. */
+  method: ReportMethod & { multipleComparisons: string };
 }

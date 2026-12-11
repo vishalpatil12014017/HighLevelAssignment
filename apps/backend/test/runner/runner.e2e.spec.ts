@@ -344,7 +344,7 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
       expect(res.body.configs).toHaveLength(1);
       expect(res.body.configs[0]).toMatchObject({ verdict: 'no_significant_change', changedFields: [] });
       expect(res.body.configs[0].comparison.pairedTasks).toBe(6);
-      expect(res.body.method.gateRule).toContain('Holm-adjusted p < 0.05');
+      expect(res.body.method.verdictRule).toContain('Holm-adjusted p < 0.05');
     });
 
     it('flags a regression after the tasks changed to fail, and lists the changed tasks', async () => {
@@ -361,6 +361,8 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
       // A threshold above the drop holds the verdict back; one outside 0-1 is refused.
       await compare(second.id, first.id, '?minDrop=2').expect(400);
       await compare(second.id, first.id, '?minDrop=abc').expect(400);
+      await compare(second.id, first.id, '?minDrop=').expect(400);
+      await compare(second.id, first.id, '?minDrop=%20').expect(400);
     });
 
     it('refuses runs that cannot be compared', async () => {

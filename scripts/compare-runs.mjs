@@ -76,6 +76,7 @@ export function formatReport(report) {
         (c.changedFields.length ? `, changed: ${c.changedFields.join(', ')}` : ''),
     );
   }
+  for (const c of report.configs) for (const note of c.comparison.notes ?? []) lines.push(`  ${c.configSlug}: ${note}`);
   for (const note of report.notes) lines.push(`  note: ${note}`);
   return lines.join('\n');
 }
@@ -104,6 +105,10 @@ export async function main(argv, { baseUrl, fetchImpl = fetch, log = console.log
     return 3;
   }
   const body = await res.json().catch(() => null);
+  if (res.ok && typeof body?.verdict !== 'string') {
+    error(`The API at ${baseUrl} did not return a comparison (HTTP ${res.status}).`);
+    return 3;
+  }
   if (!res.ok) {
     const message = body?.message ?? res.statusText;
     error(`The API refused the comparison (${res.status}): ${Array.isArray(message) ? message.join('; ') : message}`);
@@ -119,7 +124,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const host = settings.get('HOST') || '127.0.0.1';
   const reachable = host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host;
   const baseUrl =
-    process.env.EVALS_API_URL ||
+    process.env.EVALS_API_URL?.replace(/\/+$/, '') ||
     `http://${reachable.includes(':') ? `[${reachable}]` : reachable}:${apiPort(settings)}`;
   process.exitCode = await main(process.argv.slice(2), { baseUrl });
 }
