@@ -418,6 +418,7 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
       expect(json.body.report).toEqual(report);
       expect(json.body.run).toMatchObject({ id: run.id, partial: false, hermesVersion: 'Hermes Agent v0.0.0-fake' });
       expect(JSON.stringify(json.body)).not.toContain('SCENARIO:'); // no prompts
+      expect(JSON.stringify(json.body)).not.toContain('"expected"'); // no scorers, so no expected answers
       expect((await exportOf(run.id, '').expect(200)).headers['content-type']).toContain('application/json'); // default
 
       // The report endpoint is unchanged: inline JSON, not a download.
@@ -432,7 +433,13 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
           configs: [{ slug: 'haiku' }],
         }),
       );
-      for (const query of ['format=xlsx', 'format=csv&table=bogus', 'format=csv&format=json', 'format=']) {
+      for (const query of [
+        'format=xlsx',
+        'format=csv&table=bogus',
+        'format=csv&format=json',
+        'format=',
+        'format=csv&tabel=configs',
+      ]) {
         const res = await exportOf(run.id, query).expect(400);
         expect(res.body.message).toBe('Invalid export options');
         expect(res.headers['content-disposition']).toBeUndefined();
@@ -441,6 +448,8 @@ describe('runner (fake Hermes)', { timeout: 60_000 }, () => {
       expect(missing.headers['content-type']).toContain('application/json');
       expect(missing.headers['content-disposition']).toBeUndefined();
       await exportOf('no-such-run', 'format=xlsx').expect(400);
+      // A table given with JSON is ignored, not refused.
+      expect((await exportOf(run.id, 'format=json&table=bogus').expect(200)).body.exportVersion).toBe(1);
     });
 
     it('marks an export of a run in progress as partial, with unfinished trials left empty', async () => {

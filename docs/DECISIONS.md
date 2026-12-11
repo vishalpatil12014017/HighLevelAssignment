@@ -488,23 +488,29 @@ Each entry records what we chose, why, and what we rejected.
 - `GET /api/runs/:id/export?format=json` returns the report exactly as `/report` serves it, inside
   an envelope with the run (status, partial, timestamps, Hermes version, error), the experiment
   settings, the configs and the tasks. `?format=csv&table=trials|configs|comparisons|tasks`
-  returns one table per download; the run page has a button for JSON and the trials CSV, and
-  links for the other tables.
+  returns one table per download (`table` defaults to `trials`, and is ignored for JSON); the
+  run page has a button for JSON and the trials CSV, and links for the other tables.
 - **A separate route:** `/report` stays the web app's inline JSON contract; the export adds
   `Content-Disposition: attachment` with a file name made of the experiment, the run and the
-  table, and `-partial` when the run did not complete. Options are checked first (400 as JSON);
-  an unknown run is a 404.
+  table (`report` for JSON), and `-partial` when the run did not complete. Options are checked
+  first, and an unknown or misspelled option is refused (400 as JSON); an unknown run is a 404.
 - **One table per file, no new dependency:** each CSV is tidy (one row per trial, config,
   comparison, or task and config) and starts with the run's id, status, `partial` flag and Hermes
   version, so a file stays self-describing on its own. Rates are fractions (0-1), costs USD,
-  durations milliseconds, at full precision; an empty cell means unknown (an unpriced trial, an
-  unfinished one), never zero. RFC 4180: CRLF line endings, quotes doubled, no byte-order mark.
-- **Formula-safe:** text that starts with `=`, `+`, `-`, `@`, `|` (after spaces), a tab or a CR
+  durations milliseconds, at full precision; an empty cell means unknown, never zero: an
+  unpriced or unfinished trial's cost, and a config's agent and per-trial cost when any of its
+  trials is unpriced (`unpriced_trials` says how many). `excluded_reason` is empty for a counted
+  trial, or `cancelled`, `invalid`, `unfinished` or `scorer_error`. RFC 4180: CRLF line endings,
+  quotes doubled, no byte-order mark. The JSON keeps the report's own numbers, where an unpriced
+  trial adds $0 to `agentUsd` next to its `unpricedTrials` count.
+- **Formula-safe:** text that starts with `=`, `+`, `-`, `@`, `|` (after any whitespace), a tab or a CR
   gets a leading `'`, so a task name or an error message cannot run as a formula when the file
   is opened in a spreadsheet. Numbers are never changed.
 - **Shared safely:** prompts, fixtures and scorers are left out (scorers hold the expected
-  answers), and the home folder is replaced by `~` in errors. Trials and the report come from
-  one database read, so a finished run downloads byte for byte the same CSV every time.
+  answers); an invalid trial's error, whose excerpt can quote a task file, is replaced by a fixed
+  reason; the home folder is replaced by `~` in errors and the Hermes version. The trials and the
+  report are built from the same query, so a finished run downloads byte for byte the same CSV
+  every time.
 - **Why:** results need to go into a spreadsheet or a notebook, and a downloaded file needs
   enough context to be cited and reproduced without the app.
 

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { csvText } from '../../src/stats/csv.js';
 import {
   excludedReason,
+  INVALID_TRIAL_ERROR,
   exportFileName,
   exportJson,
   exportTable,
@@ -162,8 +163,22 @@ describe('exportTable', () => {
       cancelled: [false, 'cancelled'],
       queued: [false, 'unfinished'],
     });
-    expect(excludedReason({ status: 'invalid', scorerError: false })).toBe('invalid');
-    expect(excludedReason({ status: 'running', scorerError: false })).toBe('unfinished');
+    const reasons = Object.fromEntries(
+      ['queued', 'running', 'passed', 'failed', 'error', 'timeout', 'cancelled', 'invalid'].map((status) => [
+        status,
+        excludedReason({ status, scorerError: false }),
+      ]),
+    );
+    expect(reasons).toEqual({
+      queued: 'unfinished',
+      running: 'unfinished',
+      passed: '',
+      failed: '',
+      error: '',
+      timeout: '',
+      cancelled: 'cancelled',
+      invalid: 'invalid',
+    });
   });
 
   it('keeps missing values empty, not zero, and counts unpriced trials', () => {
@@ -179,6 +194,37 @@ describe('exportTable', () => {
     ]);
     expect(column(rows, 'cost_usd')).toContain(null);
     expect(column(exportTable(i, 'configs'), 'unpriced_trials')).toEqual([0, 1]);
+  });
+
+  it('leaves judge cost empty until a trial finishes, and config cost totals empty when a trial is unpriced', () => {
+    const i = input(trials());
+    const rows = exportTable(i, 'trials');
+    const judge = Object.fromEntries(
+      rows.slice(1).map((r, n) => [column(rows, 'status')[n], column(rows, 'judge_cost_usd')[n]]),
+    );
+    expect(judge).toMatchObject({ queued: null, cancelled: null, failed: 0, error: 0 });
+    const configs = exportTable(i, 'configs');
+    expect(column(configs, 'unpriced_trials')).toEqual([0, 1]);
+    expect(column(configs, 'agent_usd')[0]).toBeCloseTo(0.75); // 3 finished trials of A at $0.25
+    expect(column(configs, 'per_trial_usd')[0]).toBeTypeOf('number');
+    expect([column(configs, 'agent_usd')[1], column(configs, 'per_trial_usd')[1]]).toEqual([null, null]);
+  });
+
+  it('leaves the integrity excerpt of an invalid trial out, since it can quote an expected answer', () => {
+    const leak = trial('t0', 'a', 3, 'invalid', {
+      error:
+        "Integrity: the agent accessed the evaluation's own files (terminal: /repo/tasks/x/task.yaml:5: expected: ANSWER-391)",
+    });
+    const text = csvText(exportTable(input([...trials(), leak]), 'trials'));
+    expect(text).not.toContain('ANSWER-391');
+    expect(text).toContain(INVALID_TRIAL_ERROR);
+  });
+
+  it('hides the home folder in the Hermes version too', () => {
+    const i = input(trials());
+    i.run.hermesVersion = `Hermes v1 (${homedir()}/.local/bin/hermes)`;
+    expect(csvText(exportTable(i, 'configs'))).not.toContain(homedir());
+    expect(exportJson(i, new Date()).run.hermesVersion).toBe('Hermes v1 (~/.local/bin/hermes)');
   });
 
   it('writes errors with the home folder hidden', () => {

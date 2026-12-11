@@ -11,11 +11,21 @@ import { RunsService } from './runs.service.js';
 
 const HEARTBEAT_MS = 15_000;
 
-/** `table` only matters for CSV; JSON is the whole export. */
-const ExportQuerySchema = z.object({
-  format: z.enum(EXPORT_FORMATS).default('json'),
-  table: z.enum(EXPORT_TABLES).default('trials'),
-});
+/**
+ * Unknown options are refused (a typo must not silently change the file). `table` only matters
+ * for CSV: JSON is the whole export, so a table given with it is ignored.
+ */
+const ExportQuerySchema = z
+  .strictObject({ format: z.enum(EXPORT_FORMATS).default('json'), table: z.unknown().optional() })
+  .transform((query, ctx) => {
+    if (query.format === 'json') return { format: query.format, table: 'trials' as const };
+    const table = z.enum(EXPORT_TABLES).default('trials').safeParse(query.table);
+    if (!table.success) {
+      ctx.addIssue({ code: 'custom', path: ['table'], message: `table must be one of: ${EXPORT_TABLES.join(', ')}` });
+      return z.NEVER;
+    }
+    return { format: query.format, table: table.data };
+  });
 
 @Controller()
 export class RunsController {

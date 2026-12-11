@@ -45,7 +45,14 @@ const scrub = (text: string | null): string | null => withHomeAsTilde(text);
 
 /** Every table starts with these, so a file stays self-describing when it is passed around alone. */
 const RUN_COLUMNS = ['run_id', 'run_status', 'partial', 'hermes_version'];
-const runCells = (i: ExportInput): Cell[] => [i.run.id, i.run.status, i.report.partial, i.run.hermesVersion];
+const runCells = (i: ExportInput): Cell[] => [i.run.id, i.run.status, i.report.partial, scrub(i.run.hermesVersion)];
+
+/**
+ * An invalid trial's error quotes what the agent reached, which can be a task file with its
+ * expected answer: the export says why it was excluded, without the excerpt.
+ */
+export const INVALID_TRIAL_ERROR =
+  "Excluded: the agent reached the evaluation's own files (the excerpt is on the trial page, not in exports)";
 
 /** Trials in a stable order: task, then config (both in run order), then repetition. */
 function orderedTrials(i: ExportInput): ExportTrial[] {
@@ -57,7 +64,7 @@ function orderedTrials(i: ExportInput): ExportTrial[] {
       at(taskAt, a.taskId) - at(taskAt, b.taskId) ||
       at(configAt, a.agentConfigId) - at(configAt, b.agentConfigId) ||
       a.repetition - b.repetition ||
-      a.id.localeCompare(b.id),
+      (a.id < b.id ? -1 : a.id > b.id ? 1 : 0), // not localeCompare: the same bytes on every machine
   );
 }
 
@@ -107,11 +114,11 @@ function trialsTable(i: ExportInput): Cell[][] {
       excludedReason(t),
       t.score,
       t.costUsd, // empty = unpriced, 0 = free
-      t.judgeCostUsd,
+      COUNTED.has(t.status) ? t.judgeCostUsd : null, // the column defaults to 0 before a trial finishes
       t.durationMs,
       iso(t.startedAt),
       iso(t.finishedAt),
-      scrub(t.error),
+      t.status === 'invalid' ? INVALID_TRIAL_ERROR : scrub(t.error),
     ];
   });
   return [header, ...rows];
@@ -157,9 +164,10 @@ function configsTable(i: ExportInput): Cell[][] {
     c.passRateCi?.high,
     c.meanScore,
     c.medianDurationMs,
-    c.cost.agentUsd,
+    // The report counts an unpriced trial as $0; a total that leaves trials out is unknown here.
+    c.cost.unpricedTrials ? null : c.cost.agentUsd,
     c.cost.judgeUsd,
-    c.cost.perTrialUsd,
+    c.cost.unpricedTrials ? null : c.cost.perTrialUsd,
     c.cost.unpricedTrials,
   ]);
   return [header, ...rows];
@@ -261,7 +269,7 @@ export function exportJson(i: ExportInput, exportedAt: Date): RunExport {
       createdAt: i.run.createdAt.toISOString(),
       startedAt: iso(i.run.startedAt),
       finishedAt: iso(i.run.finishedAt),
-      hermesVersion: i.run.hermesVersion,
+      hermesVersion: scrub(i.run.hermesVersion),
       error: scrub(i.run.error),
     },
     experiment: {
