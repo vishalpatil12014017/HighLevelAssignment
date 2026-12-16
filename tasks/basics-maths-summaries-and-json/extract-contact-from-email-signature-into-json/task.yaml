@@ -1,0 +1,62 @@
+# Created in the web app. Edit freely; changes are picked up by "Re-sync from YAML".
+name: Extract contact from email signature into JSON
+prompt: >-
+  The file signature.txt in your workspace contains a short plain-text email
+  followed by an email signature. Read it and extract the signature owner's
+  contact details into a new file named contact.json in the workspace root.
+
+
+  contact.json must contain a single JSON object with exactly these five keys:
+  name, title, company, email, phone. All values must be strings, copied exactly
+  as written in the signature (do not reformat the phone number or change any
+  capitalization). Do not include any other keys. When finished, reply with just
+  the word: done
+timeoutSec: 120
+difficulty: easy
+tags:
+  - json
+  - extraction
+  - files
+scorers:
+  - name: contact.json has exact expected content
+    required: true
+    type: command
+    run: >-
+      python3 - <<'EOF'
+
+      import json, sys
+
+      try:
+          with open('contact.json', encoding='utf-8') as f:
+              data = json.load(f)
+      except FileNotFoundError:
+          print('FAIL: contact.json is missing'); sys.exit(1)
+      except json.JSONDecodeError as e:
+          print('FAIL: contact.json is not valid JSON: %s' % e); sys.exit(1)
+      if not isinstance(data, dict):
+          print('FAIL: top-level JSON value is not an object'); sys.exit(1)
+      expected = {
+          'name': 'Priya Sharma',
+          'title': 'Head of Sales',
+          'company': 'Northwind Ltd',
+          'email': 'priya.sharma@northwind.example',
+          'phone': '+44 20 7946 0123',
+      }
+
+      if set(data.keys()) != set(expected.keys()):
+          print('FAIL: keys are %s, expected %s' % (sorted(data.keys()), sorted(expected.keys()))); sys.exit(1)
+      for k, v in expected.items():
+          if not isinstance(data[k], str):
+              print('FAIL: value for %s is not a string' % k); sys.exit(1)
+          if data[k] != v:
+              print('FAIL: %s is %r, expected %r' % (k, data[k], v)); sys.exit(1)
+      print('OK')
+
+      EOF
+    expectExitCode: 0
+    timeoutSec: 30
+  - name: Used write_file at least once
+    required: false
+    type: tool_call
+    tool: write_file
+    min: 1

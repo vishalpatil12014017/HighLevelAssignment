@@ -1,0 +1,16 @@
+[09:30] Dana (facilitator): Morning everyone, let's get started. Asha, you want to kick us off?
+[09:30] Asha: Morning! Sorry, I'm still on my first coffee. Did anyone catch the game last night?
+[09:31] Ben: Ha, I fell asleep in the second half. Total heartbreak anyway.
+[09:31] Dana: Okay, okay, let's save the sports talk for lunch. Asha, updates?
+[09:32] Asha: Right. Yesterday I finished the login page, it's merged and live on staging. Today I'll start on the password reset flow.
+[09:32] Dana: Great. Any blockers on that?
+[09:32] Asha: No, nothing blocking me.
+[09:33] Dana: Ben, you're up.
+[09:33] Ben: I fixed the CSV export bug, the one where commas in names broke the columns. Next I'm going to add tests for the export code.
+[09:34] Ben: But I'm blocked on that. I need the staging API keys from the infra team to run the integration tests, and I'm still waiting on them.
+[09:34] Dana: Noted, I'll ping infra after this. Chen?
+[09:35] Chen: I reviewed two pull requests yesterday. Tomorrow I'm going to pair with Ben on the tests.
+[09:35] Dana: Any blockers, Chen?
+[09:35] Chen: None from me. By the way, Ben, nice weather for the team picnic on Friday, right?
+[09:36] Ben: Yes! I'm bringing my famous potato salad.
+[09:36] Dana: Can't wait. Alright, that's everything. Thanks all, talk tomorrow.

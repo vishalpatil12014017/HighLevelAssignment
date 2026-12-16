@@ -1,0 +1,57 @@
+# Created in the web app. Edit freely; changes are picked up by "Re-sync from YAML".
+name: Aggregate orders.json into totals.json
+prompt: "The workspace contains orders.json, a JSON array of orders. Each order
+  has the form {\"id\": integer, \"customer\": string, \"amount\": number}.
+  Write a file named totals.json in the workspace root containing a single JSON
+  object that maps each customer name to an object of the form {\"orders\":
+  <number of orders for that customer>, \"total\": <sum of that customer's
+  amounts, rounded to 2 decimal places>}. The customers must appear as keys in
+  alphabetical order. The \"orders\" value must be an integer and \"total\" must
+  be a JSON number. The file must contain valid JSON and nothing else. When you
+  are done, reply with just the word done."
+timeoutSec: 120
+difficulty: medium
+tags:
+  - json
+  - aggregation
+  - data
+scorers:
+  - name: totals.json is correct
+    required: true
+    type: command
+    run: >-
+      python3 - <<'EOF'
+
+      import json, sys
+
+      expected = {
+          'Alice': (3, 146.00),
+          'Bob': (3, 145.74),
+          'Carol': (2, 93.25),
+      }
+
+      try:
+          with open('totals.json') as f:
+              d = json.load(f)
+      except FileNotFoundError:
+          print('FAIL: totals.json is missing'); sys.exit(1)
+      except Exception as e:
+          print('FAIL: totals.json is not valid JSON:', e); sys.exit(1)
+      if not isinstance(d, dict):
+          print('FAIL: top level is not an object'); sys.exit(1)
+      if list(d.keys()) != sorted(expected.keys()):
+          print('FAIL: keys should be exactly', sorted(expected.keys()), 'in this order, got', list(d.keys())); sys.exit(1)
+      for name, (cnt, tot) in expected.items():
+          v = d[name]
+          if not isinstance(v, dict) or 'orders' not in v or 'total' not in v:
+              print('FAIL: bad entry for', name, v); sys.exit(1)
+          o, t = v['orders'], v['total']
+          if isinstance(o, bool) or not isinstance(o, int) or o != cnt:
+              print('FAIL: orders for', name, 'expected', cnt, 'got', o); sys.exit(1)
+          if isinstance(t, bool) or not isinstance(t, (int, float)) or abs(t - tot) > 0.005:
+              print('FAIL: total for', name, 'expected', tot, 'got', t); sys.exit(1)
+      print('PASS')
+
+      EOF
+    expectExitCode: 0
+    timeoutSec: 30

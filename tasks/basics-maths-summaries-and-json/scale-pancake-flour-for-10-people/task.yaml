@@ -1,0 +1,17 @@
+# Created in the web app. Edit freely; changes are picked up by "Re-sync from YAML".
+name: Scale pancake flour for 10 people
+prompt: "A pancake recipe for 4 people needs 300 grams of flour. Scaling the
+  recipe proportionally, how many grams of flour are needed for 10 people? Reply
+  with the bare number only: digits only, no units, no words, no punctuation."
+timeoutSec: 60
+difficulty: medium
+tags:
+  - maths
+  - ratios
+scorers:
+  - name: Flour amount is 750
+    required: true
+    type: exact
+    expected: "750"
+    caseSensitive: false
+    trim: true

@@ -1,0 +1,96 @@
+# Created in the web app. Edit freely; changes are picked up by "Re-sync from YAML".
+name: Aggregate employees.csv into departments.json
+prompt: >-
+  The workspace contains employees.csv with the header row
+  name,department,salary. Read it and write a file named departments.json in the
+  workspace root containing a JSON array with one object per department, in this
+  exact shape:
+
+
+  {"department": string, "headcount": integer, "average_salary": number,
+  "employees": [string, ...]}
+
+
+  Rules:
+
+  - headcount is the number of employees in the department.
+
+  - average_salary is the mean salary of the department, rounded to 2 decimal
+  places (a JSON number, not a string).
+
+  - employees is the list of the department's employee names sorted
+  alphabetically.
+
+  - The array is sorted by department name alphabetically.
+
+  - Output must be valid JSON. No other keys.
+
+
+  When finished, reply with a short confirmation. The file is what will be
+  checked.
+timeoutSec: 180
+difficulty: medium
+tags:
+  - json
+  - csv
+  - transformation
+scorers:
+  - name: departments.json matches expected aggregation
+    required: true
+    type: command
+    run: >-
+      python3 - <<'EOF'
+
+      import json, sys
+
+
+      def fail(msg):
+          print('FAIL: ' + msg)
+          sys.exit(1)
+
+      try:
+          with open('departments.json', encoding='utf-8') as f:
+              data = json.load(f)
+      except FileNotFoundError:
+          fail('departments.json is missing')
+      except Exception as e:
+          fail('departments.json is not valid JSON: %r' % (e,))
+
+      expected = [
+          {'department': 'Engineering', 'headcount': 4, 'average_salary': 104500.00,
+           'employees': ['Alice Chen', 'Bob Martin', 'Carla Diaz', 'Dmitri Volkov']},
+          {'department': 'Marketing', 'headcount': 3, 'average_salary': 69166.67,
+           'employees': ['Emma Stone', 'Frank Lee', 'Grace Kim']},
+          {'department': 'Sales', 'headcount': 1, 'average_salary': 58000.00,
+           'employees': ['Henry Ortiz']},
+      ]
+
+
+      if not isinstance(data, list):
+          fail('top-level JSON value must be an array')
+      if len(data) != len(expected):
+          fail('expected %d departments, got %d' % (len(expected), len(data)))
+
+      for i, (got, exp) in enumerate(zip(data, expected)):
+          if not isinstance(got, dict):
+              fail('item %d is not an object' % i)
+          if set(got.keys()) != set(exp.keys()):
+              fail('item %d has keys %s, expected %s' % (i, sorted(got.keys()), sorted(exp.keys())))
+          if got['department'] != exp['department']:
+              fail('item %d department is %r, expected %r (check ordering)' % (i, got['department'], exp['department']))
+          hc = got['headcount']
+          if isinstance(hc, bool) or not isinstance(hc, int) or hc != exp['headcount']:
+              fail('%s headcount is %r, expected %d' % (exp['department'], hc, exp['headcount']))
+          avg = got['average_salary']
+          if isinstance(avg, bool) or not isinstance(avg, (int, float)):
+              fail('%s average_salary is not a number: %r' % (exp['department'], avg))
+          if abs(avg - exp['average_salary']) > 0.005:
+              fail('%s average_salary is %r, expected %.2f' % (exp['department'], avg, exp['average_salary']))
+          if got['employees'] != exp['employees']:
+              fail('%s employees are %r, expected %r' % (exp['department'], got['employees'], exp['employees']))
+
+      print('PASS')
+
+      EOF
+    expectExitCode: 0
+    timeoutSec: 30

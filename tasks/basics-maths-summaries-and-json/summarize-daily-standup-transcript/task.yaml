@@ -1,0 +1,69 @@
+# Created in the web app. Edit freely; changes are picked up by "Re-sync from YAML".
+name: Summarize daily standup transcript
+prompt: >-
+  Read the file standup.txt in your workspace. It is a transcript of a daily
+  team standup with three people. Write a summary of the standup and give it as
+  your final answer (do not write it to a file).
+
+
+  Format requirements (Markdown):
+
+  - One section per person, in this order, with these exact headings: "## Asha",
+  "## Ben", "## Chen".
+
+  - Under each person's heading, include two labeled items: "Done:" (what they
+  finished) and "Next:" (what they will do next).
+
+  - End with a final section headed "## Blockers" that lists any blockers raised
+  in the standup, and says so if there are none for a person.
+
+
+  Only include work-related content. Leave out small talk and off-topic chatter.
+  Do not add any information that is not in the transcript.
+timeoutSec: 180
+difficulty: medium
+tags:
+  - summary
+  - transcript
+  - meetings
+scorers:
+  - name: "Has ## Blockers heading"
+    required: true
+    type: regex
+    pattern: ^##\s+Blockers\b
+    flags: im
+  - name: Summary accuracy and faithfulness
+    required: true
+    type: llm_judge
+    rubric: >-
+      Grade the final answer (a standup summary) against the transcript in
+      standup.txt. Full marks (1.0) require ALL of the following:
+
+      1. Correct attribution under each person's section: Asha - Done: finished
+      the login page; Next: start password reset. Ben - Done: fixed the CSV
+      export bug; Next: add tests. Chen - Done: reviewed two pull requests;
+      Next: pair with Ben on tests tomorrow.
+
+      2. The ## Blockers section identifies the only blocker as Ben waiting on
+      staging API keys from the infra team, and does not list blockers for Asha
+      or Chen (saying they have none is fine).
+
+      3. Small talk and off-topic chatter from the transcript (e.g., weekend
+      plans, coffee, weather, lunch or similar) is not included anywhere in the
+      summary.
+
+      4. Nothing is invented: no extra tasks, names, dates, numbers or details
+      absent from the transcript.
+
+      5. The structure has ## Asha, ## Ben, ## Chen sections each with Done and
+      Next, followed by ## Blockers.
+
+      Deduct about 0.15-0.25 for each misattributed or missing task, for a wrong
+      or missing blocker, or for a missing Done/Next label. Deduct about 0.2 for
+      each piece of small talk included and for each invented detail. Score
+      below 0.7 if any person's work is attributed to the wrong person, if the
+      blocker is wrong or missing, or if there is significant invented content.
+    passThreshold: 0.8
+    includeToolCalls: false
+    referenceFiles:
+      - standup.txt

@@ -1,0 +1,18 @@
+# Created in the web app. Edit freely; changes are picked up by "Re-sync from YAML".
+name: Average speed over two train legs
+prompt: "A train travels the first 120 km of a trip at 60 km/h and the next 120
+  km at 40 km/h. What is its average speed over the whole 240 km trip, in km/h?
+  Average speed means total distance divided by total time. Reply with the bare
+  number only: no units, no words, no explanation."
+timeoutSec: 60
+difficulty: hard
+tags:
+  - maths
+  - rates
+scorers:
+  - name: Average speed is 48
+    required: true
+    type: exact
+    expected: "48"
+    caseSensitive: false
+    trim: true

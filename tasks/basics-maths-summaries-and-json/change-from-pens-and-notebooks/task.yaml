@@ -1,0 +1,17 @@
+# Created in the web app. Edit freely; changes are picked up by "Re-sync from YAML".
+name: Change from pens and notebooks
+prompt: "A shop sells pens for $3 each and notebooks for $5 each. Sam buys 4
+  pens and 3 notebooks and pays with a $50 note. How much change does Sam get?
+  Reply with the bare number only: no $ sign, no units, no extra words."
+timeoutSec: 60
+difficulty: easy
+tags:
+  - maths
+  - arithmetic
+scorers:
+  - name: Correct change amount
+    required: true
+    type: exact
+    expected: "23"
+    caseSensitive: false
+    trim: true

@@ -1,0 +1,55 @@
+# Created in the web app. Edit freely; changes are picked up by "Re-sync from YAML".
+name: Summarize product meeting transcript
+prompt: >-
+  The file meeting.txt in your workspace contains a transcript of a product
+  meeting between Dana (product), Eli (marketing) and Farah (engineering). Read
+  it and write a summary of the meeting. Give the summary as your final answer
+  (do not only save it to a file). Use exactly these three Markdown sections, in
+  this order:
+
+
+  ## Decisions
+
+  ## Action items
+
+  ## Open questions
+
+
+  Under Decisions, list what the group actually decided. Under Action items,
+  write one line per item giving the owner and the task, plus the due date where
+  one was given. Under Open questions, list topics that were discussed but not
+  resolved. Only include information that is in the transcript.
+timeoutSec: 180
+difficulty: medium
+tags:
+  - summary
+  - transcript
+  - meetings
+scorers:
+  - name: Three headings in order
+    required: true
+    type: regex
+    pattern: "## Decisions[\\s\\S]*## Action items[\\s\\S]*## Open questions"
+    flags: i
+  - name: Summary faithful to transcript
+    required: true
+    type: llm_judge
+    rubric: "Grade the final answer against the transcript in meeting.txt (trusted
+      reference). Full marks (1.0) require ALL of the following: (1) The
+      Decisions section states the launch date was decided as 12 March. 5 March
+      may appear only as Eli's rejected proposal, never as the decided date. (2)
+      Action items have the correct owners: Dana updates the landing page with
+      the new date; Eli emails the beta users about the launch; Farah finishes
+      load testing by 8 March. The 8 March due date is attached to Farah's item
+      and no wrong due dates are given to the others unless the transcript gives
+      them. (3) Pricing / whether to offer a free tier is listed under Open
+      questions and NOT presented as a decision. (4) Nothing is invented: no
+      extra decisions, action items, owners, dates or details that are not in
+      the transcript. Deduct about 0.25 for each failed criterion. Minor wording
+      differences, ordering, or brief extra context that is accurate are fine.
+      Score 0.3 or lower if the launch date is wrong or the free tier is stated
+      as decided."
+    passThreshold: 0.8
+    includeToolCalls: false
+    referenceFiles:
+      - meeting.txt

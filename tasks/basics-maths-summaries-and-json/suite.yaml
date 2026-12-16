@@ -1,0 +1,18 @@
+# Created in the web app. Edit freely; changes are picked up by "Re-sync from YAML".
+name: "Basics: maths, summaries and JSON"
+description: "Twelve everyday tasks in three groups of four, easy to hard: basic
+  maths, summaries of transcripts, and structured JSON output from text and data
+  files. Drafted with AI from plain descriptions and reviewed by hand."
+tasks:
+  - change-from-pens-and-notebooks
+  - compute-15-percent-discount-on-a-jacket
+  - scale-pancake-flour-for-10-people
+  - average-speed-over-two-train-legs
+  - summarize-customer-support-call-transcript
+  - summarize-daily-standup-transcript
+  - summarize-product-meeting-transcript
+  - summarize-final-plan-from-planning-call-transcript
+  - extract-contact-from-email-signature-into-json
+  - aggregate-orders-json-into-totals-json
+  - aggregate-employees-csv-into-departments-json
+  - extract-free-text-invoice-inv-2041-into-structured-json

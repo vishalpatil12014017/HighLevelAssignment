@@ -1,0 +1,51 @@
+# Created in the web app. Edit freely; changes are picked up by "Re-sync from YAML".
+name: Summarize customer support call transcript
+prompt: Read the file call.txt in your workspace. It is a transcript of a
+  customer support phone call. Write a summary of the call in 2 to 3 sentences.
+  Your final answer must contain only the summary text, with no heading, bullet
+  points, or extra commentary. Only include facts that are stated in the
+  transcript.
+timeoutSec: 120
+difficulty: easy
+tags:
+  - summary
+  - transcript
+scorers:
+  - name: Summary quality and faithfulness
+    required: true
+    type: llm_judge
+    rubric: >-
+      The reference file call.txt is the trusted transcript. Grade the agent's
+      final answer, which should be a 2 to 3 sentence summary of the call.
+
+
+      Full marks (1.0) require ALL of the following:
+
+      1. It states the customer's problem: the parcel (order 48213, customer
+      Maria Lopez; naming them is optional) arrived 6 days late.
+
+      2. It states that the agent apologised and promised to refund the 4.99
+      shipping fee (to the original card).
+
+      3. It states the timeline: the refund will arrive within 5 business days.
+
+      4. It is at most 3 sentences and is only the summary (no headings, bullet
+      lists, or long preamble).
+
+      5. It contains no invented facts: nothing that contradicts or is absent
+      from the transcript (e.g. wrong amounts, wrong delay, wrong order number,
+      extra compensation, or a replacement item that was not mentioned).
+
+
+      Scoring guidance: Deduct about 0.25 to 0.3 for each missing key element
+      among (late parcel, shipping-fee refund, 5-business-day timeline). Deduct
+      about 0.3 for any invented or incorrect fact. Deduct about 0.2 if it
+      exceeds 3 sentences, and a further amount if it is clearly not a summary
+      (e.g. a copy of the transcript). Minor wording differences, such as saying
+      'about a week late' instead of '6 days', should lose some points; stating
+      a wrong number should lose more. If the answer is empty or unrelated,
+      score 0.
+    passThreshold: 0.8
+    includeToolCalls: false
+    referenceFiles:
+      - call.txt

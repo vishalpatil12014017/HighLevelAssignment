@@ -1,0 +1,11 @@
+Agent: Thank you for calling Brightway Support, my name is Daniel. How can I help you today?
+Customer: Hi Daniel, this is Maria Lopez. I'm calling about order 48213. It was supposed to arrive last week, but the parcel only showed up today, 6 days late.
+Agent: I'm very sorry about that, Ms. Lopez. Let me pull up the order. Okay, I can see order 48213 and the delay in the tracking history.
+Customer: I paid for shipping and it wasn't what I was promised. I'd like something done about that.
+Agent: That's fair. I'll refund the 4.99 shipping fee to your original card.
+Customer: Okay, thank you. How long will that take?
+Agent: The refund should appear on your card within 5 business days.
+Customer: Alright, that works for me. Do I need to do anything?
+Agent: No, nothing at all. You'll also get a confirmation email shortly.
+Customer: Great, thanks for your help.
+Agent: You're welcome, Ms. Lopez, and again, I apologise for the delay. Have a good day!

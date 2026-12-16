@@ -1,0 +1,45 @@
+# Created in the web app. Edit freely; changes are picked up by "Re-sync from YAML".
+name: Summarize final plan from planning call transcript
+prompt: "Read the file planning.txt in your workspace. It is a transcript of a
+  planning call for a client report, with four speakers: Grace (team lead),
+  Ravi, Mia and Omar. Plans changed during the call. Write a short summary of
+  ONLY the FINAL plan as it stands at the end of the call. Your summary must
+  state: (1) the final deadline, (2) which person owns which task, and (3) any
+  idea that was proposed and dropped. Do not describe superseded decisions as
+  current. Do not invent anything that is not in the transcript. Give the
+  summary as your final answer, formatted as a bulleted list (each line starting
+  with '- ') with no more than 6 bullet points and no text outside the bullets."
+timeoutSec: 180
+difficulty: hard
+tags:
+  - summary
+  - transcript
+  - meetings
+scorers:
+  - name: Mentions Friday
+    required: true
+    type: regex
+    pattern: friday
+    flags: i
+  - name: Final plan summary quality
+    required: true
+    type: llm_judge
+    rubric: "The agent's final answer must summarize ONLY the final plan from
+      planning.txt (read the reference file to verify). Full marks require ALL
+      of the following: (1) The deadline is stated as Friday. Wednesday must NOT
+      be stated as the current deadline; mentioning it only as an earlier,
+      superseded date is acceptable but not needed. (2) Data cleaning is owned
+      by Mia, not Ravi. (3) Omar owns the charts task. (4) The forecast section
+      idea is reported as dropped/not part of the plan. (5) The answer has at
+      most 6 bullet points and is concise. (6) Nothing is invented: no tasks,
+      owners, dates or details absent from the transcript. Scoring guide: deduct
+      heavily (score at most 0.4) if the deadline is given as Wednesday or data
+      cleaning is assigned to Ravi; deduct about 0.2 each for a missing charts
+      owner, missing dropped forecast, or more than 6 bullets; deduct for
+      invented details. If Ravi is mentioned, it should only be accurate (e.g.
+      on leave, no longer owning data cleaning). Score 1.0 only if all criteria
+      are met."
+    passThreshold: 0.85
+    includeToolCalls: false
+    referenceFiles:
+      - planning.txt

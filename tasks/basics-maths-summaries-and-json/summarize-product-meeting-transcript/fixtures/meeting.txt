@@ -1,0 +1,18 @@
+Dana: Thanks for joining, everyone. Main goal today is to settle the launch date and see where we are on pricing.
+Eli: From marketing's side, I'd like to launch on 5 March. The campaign assets are ready and the newsletter slot is booked.
+Farah: I have to push back on that. Testing needs another week at least. We haven't finished load testing and I don't want to ship something that falls over.
+Eli: How much of a delay are we talking about?
+Farah: One more week gets us through load testing and the final bug fixes.
+Dana: So that would put us at 12 March.
+Eli: I can move the newsletter slot by a week. That works for me.
+Dana: Okay, let's decide: we launch on 12 March.
+Farah: Agreed. I'll finish the load testing by 8 March so we have a buffer.
+Dana: Great. Now pricing. Eli, you wanted to bring up a free tier?
+Eli: Yes. A free tier could help adoption, but it might eat into paid sign-ups.
+Farah: It would also add support and infrastructure load, so engineering would want to size that first.
+Dana: We don't have enough data to decide today. Let's leave the free tier question open for now.
+Eli: Fine by me. We can revisit once we see the beta feedback.
+Dana: Let's wrap up with action items. I'll update the landing page with the new date.
+Eli: And I'll email the beta users about the launch.
+Farah: And I have the load testing, due 8 March.
+Dana: Perfect. Thanks all.

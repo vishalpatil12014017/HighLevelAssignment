@@ -1,0 +1,17 @@
+# Created in the web app. Edit freely; changes are picked up by "Re-sync from YAML".
+name: Compute 15 percent discount on a jacket
+prompt: "A jacket costs 240 dollars and is on sale with 15 percent off. How many
+  dollars is the discount (that is, 15 percent of 240)? Reply with the bare
+  number only: no currency sign, no units, no words, no punctuation."
+timeoutSec: 60
+difficulty: easy
+tags:
+  - maths
+  - percentages
+scorers:
+  - name: Discount equals 36
+    required: true
+    type: exact
+    expected: "36"
+    caseSensitive: false
+    trim: true

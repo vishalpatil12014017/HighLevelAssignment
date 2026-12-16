@@ -1,0 +1,118 @@
+# Created in the web app. Edit freely; changes are picked up by "Re-sync from YAML".
+name: Extract free-text invoice INV-2041 into structured JSON
+prompt: >-
+  The file invoice.txt in your workspace contains a free-text invoice written as
+  prose and loose lines. Read it and create a file named invoice.json in the
+  workspace root containing a single JSON object with exactly these keys and no
+  others:
+
+
+  - invoice_number (string)
+
+  - customer (string)
+
+  - line_items (array, in the order the items appear in the invoice; each
+  element is an object with exactly the keys description (string, the item name
+  as written in the invoice, without quantity or price), quantity (integer),
+  unit_price (number), line_total (number))
+
+  - subtotal (number)
+
+  - discount (number)
+
+  - vat (number)
+
+  - total (number)
+
+
+  Rules: line_total = quantity * unit_price. subtotal is the sum of the line
+  totals. Apply the discount and VAT exactly as the invoice text describes.
+  total = subtotal - discount + vat. All money values must be JSON numbers (not
+  strings, no currency symbols) rounded to 2 decimals. Write only valid JSON to
+  invoice.json. When done, reply with just the word: done
+timeoutSec: 180
+difficulty: hard
+tags:
+  - json
+  - extraction
+  - invoices
+scorers:
+  - name: invoice.json matches expected values
+    required: true
+    type: command
+    run: >-
+      python3 - <<'PY'
+
+      import json, sys
+
+
+      def fail(msg):
+          print('FAIL: ' + msg)
+          sys.exit(1)
+
+      try:
+          with open('invoice.json') as f:
+              d = json.load(f)
+      except FileNotFoundError:
+          fail('invoice.json is missing')
+      except Exception as e:
+          fail('invoice.json is not valid JSON: %s' % e)
+
+      if not isinstance(d, dict):
+          fail('top-level value is not an object')
+
+      keys = {'invoice_number', 'customer', 'line_items', 'subtotal',
+      'discount', 'vat', 'total'}
+
+      if set(d.keys()) != keys:
+          fail('top-level keys are %s, expected %s' % (sorted(d.keys()), sorted(keys)))
+
+      if d['invoice_number'] != 'INV-2041':
+          fail('wrong invoice_number: %r' % (d['invoice_number'],))
+      if not isinstance(d['customer'], str) or d['customer'].strip().lower() !=
+      'harbor cafe':
+          fail('wrong customer: %r' % (d['customer'],))
+
+      def isnum(v):
+          return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+      expected = [
+          ('arabica espresso beans', 6, 18.75, 112.50),
+          ('oat milk cartons', 24, 1.85, 44.40),
+          ('ceramic cappuccino cups', 15, 4.20, 63.00),
+          ('paper filters, box of 100', 8, 3.35, 26.80),
+      ]
+
+
+      items = d['line_items']
+
+      if not isinstance(items, list) or len(items) != 4:
+          fail('line_items must be a list of 4 items')
+
+      for i, (desc, qty, price, lt) in enumerate(expected):
+          it = items[i]
+          if not isinstance(it, dict):
+              fail('line item %d is not an object' % i)
+          if set(it.keys()) != {'description', 'quantity', 'unit_price', 'line_total'}:
+              fail('line item %d has wrong keys: %s' % (i, sorted(it.keys())))
+          if not isinstance(it['description'], str) or it['description'].strip().lower() != desc:
+              fail('line item %d description %r, expected %r' % (i, it['description'], desc))
+          if isinstance(it['quantity'], bool) or not isinstance(it['quantity'], int) or it['quantity'] != qty:
+              fail('line item %d quantity %r, expected integer %d' % (i, it['quantity'], qty))
+          if not isnum(it['unit_price']) or abs(it['unit_price'] - price) > 0.005:
+              fail('line item %d unit_price %r, expected %s' % (i, it['unit_price'], price))
+          if not isnum(it['line_total']) or abs(it['line_total'] - lt) > 0.005:
+              fail('line item %d line_total %r, expected %s' % (i, it['line_total'], lt))
+
+      totals = {'subtotal': 246.70, 'discount': 24.67, 'vat': 44.41, 'total':
+      266.44}
+
+      for k, v in totals.items():
+          if not isnum(d[k]) or abs(d[k] - v) > 0.01:
+              fail('%s is %r, expected %s' % (k, d[k], v))
+
+      print('PASS')
+
+      PY
+    expectExitCode: 0
+    timeoutSec: 30

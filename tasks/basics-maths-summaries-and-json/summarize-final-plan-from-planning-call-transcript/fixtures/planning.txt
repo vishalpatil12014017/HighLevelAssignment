@@ -1,0 +1,32 @@
+Grace: Morning everyone. Thanks for joining the planning call for the client report.
+Grace: Let's start with the timeline. The client wants it next week, so I'm setting the deadline for Wednesday.
+Omar: Wednesday works for me as long as the data is ready by Monday.
+Grace: Good point. Let's assign tasks. Ravi, you take data cleaning.
+Ravi: Sure, I'll take data cleaning. The raw export is messy but doable.
+Grace: Omar, you're on the charts.
+Omar: Yes, I'll handle the charts.
+Grace: Mia, you'll write the executive summary and the final review.
+Mia: Okay, summary and review are mine.
+Mia: Quick idea: should we add a forecast section for next quarter?
+Omar: That would need a model and extra validation. It could be a lot of work.
+Ravi: I agree, the data for it is not even complete.
+Grace: Fair enough. Let's hold that thought and see how the rest goes.
+Omar: For the charts I plan to use the standard company template.
+Grace: Great, that keeps the look consistent with past reports.
+Mia: Do we need legal to look at the executive summary?
+Grace: No, not for this client.
+Ravi: One problem. I just checked my calendar and I'm on leave Wednesday and Thursday.
+Grace: Hmm. That clashes with the deadline for data cleaning.
+Mia: Could the deadline move?
+Grace: Let me think. If we move the deadline to Friday, does that work for the client?
+Grace: I just messaged the client and they confirmed Friday is fine.
+Grace: Okay, the deadline is now Friday, not Wednesday.
+Omar: Then who does data cleaning if Ravi is out?
+Grace: Mia, can you take data cleaning instead of Ravi?
+Mia: Yes, I can take data cleaning. I'll still do the summary and review too.
+Ravi: I'll help Mia with a handover note on the data before I leave.
+Grace: Thanks Ravi. Omar, you keep the charts as planned.
+Omar: Yes, charts stay with me.
+Grace: On the forecast section, let's formally drop it. We'll mention it as a possible follow-up later, but it is out of this report.
+Mia: Agreed, forecast is dropped.
+Grace: Great, that's the plan. Thanks all.
