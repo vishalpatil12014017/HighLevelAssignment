@@ -25,6 +25,12 @@ limit says what it means, what is done about it now, and what would fix it. Deci
   - *Now:* the app is reachable from this machine only (D62).
   - *Fix:* authentication and roles before the app is shared; run scorers inside the sandbox too.
 
+- **AI task drafts can be wrong, and can suggest commands.** A drafted expected answer, rubric
+  or test may be incorrect, and a drafted `command` scorer runs on this machine once saved.
+  - *Now:* drafts only fill the form; nothing is saved until the author clicks **Create task**,
+    and drafted commands must be acknowledged first (D70, D71).
+  - *Fix:* run the drafted task once against a reference answer before saving, inside the sandbox.
+
 - **Parallel trials share one Hermes folder.** In the skill experiment, one agent searched it and
   read the skill a parallel trial had loaded; agents also sometimes write files to invented
   paths inside it.
@@ -110,6 +116,12 @@ limit says what it means, what is done about it now, and what would fix it. Deci
 - **Experiments created in the web app live only in the database**, not as YAML files (only tasks
   and configurations are written as files). Nothing can be deleted in the web app; items are
   archived when their YAML file is removed.
+
+- **Editing a task rewrites the parts that changed.** Comments inside a changed key of
+  `task.yaml` (for example inside `scorers`) are lost, and the file is re-formatted. A save is
+  several file writes, not one atomic step: if the process dies in the middle, the task can be
+  left half-saved (the 409 version check then asks for a reload). A task with non-text fixtures
+  can only be edited in its files.
 
 - **Each run is analysed on its own.** Repetitions from two runs of the same experiment cannot be
   pooled into one report.

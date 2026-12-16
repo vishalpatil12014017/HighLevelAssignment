@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Plus, RefreshCw } from '@lucide/vue';
+import { Pencil, Plus, RefreshCw } from '@lucide/vue';
 import { ref, watchEffect } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import { useConfigs, useSuite, useSuites, useSyncCatalog } from '@/api/queries';
@@ -37,7 +37,7 @@ const summary = (c: { created: number; updated: number; archived: number; unchan
         <h1 class="text-2xl font-semibold">Tasks &amp; configs</h1>
         <p class="text-sm text-muted-foreground">
           Defined as YAML in <code>tasks/</code>, <code>configs/</code> and <code>experiments/</code>, imported at
-          startup. New ones can be added here; they are saved as YAML files too.
+          startup. Tasks can be added and edited here, and configurations added; they are saved as YAML files too.
         </p>
       </div>
       <div class="flex flex-wrap gap-2">
@@ -104,6 +104,13 @@ const summary = (c: { created: number; updated: number; archived: number; unchan
                   <Badge v-if="t.difficulty" variant="secondary">{{ t.difficulty }}</Badge>
                   <Badge v-for="tag in t.tags" :key="tag" variant="outline">{{ tag }}</Badge>
                   <span class="text-xs text-muted-foreground">limit {{ t.timeoutSec }} s</span>
+                  <Button as-child size="sm" variant="ghost" class="ml-auto h-7">
+                    <RouterLink
+                      :to="{ name: 'edit-task', params: { suite: suite.data.value.slug, task: t.slug } }"
+                      :aria-label="`Edit ${t.name}`"
+                      ><Pencil /> Edit</RouterLink
+                    >
+                  </Button>
                 </p>
                 <p class="whitespace-pre-wrap pl-6 text-muted-foreground">{{ t.prompt }}</p>
                 <p class="flex flex-wrap gap-1 pl-6">

@@ -484,6 +484,73 @@ Each entry records what we chose, why, and what we rejected.
 - **Why:** whether a task is graded by a fixed rule or by another model changes how much to
   trust a difference on it, so a reader should see it without opening the task.
 
+## D70. AI task drafts fill the form; they are never saved directly
+- `POST /api/tasks/draft` turns a plain-language description into a suggested task (prompt,
+  scorers with a judge rubric, up to 5 small starting files) with a model picked per draft,
+  defaulting to `JUDGE_PROVIDER` / `JUDGE_MODEL`. The response only fills the New task form;
+  saving is the normal `POST /api/tasks`, with the same validation as hand-written YAML.
+- The model's reply is checked by the task rules; when it fails, the problems are sent back once
+  for a repair, and anything still wrong is shown in the form instead of failing the request.
+- The description is passed as data inside `<request>` tags, and the system prompt tells the
+  model not to follow instructions in it.
+- **Why:** a wrong expected answer silently fails correct agents (see step 07), so a human must
+  read every draft. Filling the form keeps one path into the catalog.
+- **Rejected:** saving drafts directly (no review); running the drafted task to check it
+  (costs a full trial, and a passing reference run would not prove the scorers are right).
+
+## D71. AI-drafted commands must be read before saving
+- When a draft contains `command` scorers, the form lists the commands in a warning, and
+  **Create task** stays disabled until "I have read these commands" is ticked. This holds in
+  JSON mode too.
+- **Why:** command scorers run on this machine with the user's permissions every time the task is
+  scored (D62); a model, or text pasted into the description, could suggest a harmful one.
+- **Rejected:** forbidding drafted commands (coding tasks then cannot be checked by tests).
+
+## D72. One model client for grades and drafts; draft format described, not enforced
+- The judge clients gained a generic `completeJson` call; `grade` is built on it, with the same
+  requests as before. Drafts reuse the same provider clients and keys.
+- The judge's small grade schema stays enforced with Anthropic structured outputs. The draft
+  schema is described in the system prompt instead: the live API rejected it as "Schema is too
+  complex" (many optional scorer fields). Replies are validated either way, and a reply wrapped
+  in a code fence or a sentence is still read. The judge benefits too: an OpenAI-compatible judge
+  that fences its grade is now read instead of failing, and a cut-off judge reply is reported as
+  cut off. Requests and error messages are otherwise unchanged.
+- OpenAI-compatible providers get no output-token limit for drafts: limits differ per model, and a
+  value above a model's limit is an error.
+
+## D73. JSON mode on the New task page
+- A **Form / JSON** switch shows the whole `POST /api/tasks` body as editable JSON. Leaving JSON
+  mode, or saving from it, checks it with the shared `CreateTaskSchema`; invalid JSON stays in
+  JSON mode with the problems listed. Scorer fields the form does not show (`trim`,
+  `inputMatches`, a file check's second condition) and the task's `source` and slugs are kept
+  through the round trip.
+- **Why:** pasting a task (from another suite, a colleague or a model) is quicker than retyping
+  it, and the JSON is exactly what the API takes, so it also documents the API.
+
+## D74. Editing tasks writes their YAML files back
+- **Edit** on a task opens the New task form in edit mode, filled from
+  `GET /api/suites/:suite/tasks/:task`, which reads `task.yaml` and `fixtures/` from disk, not
+  from the database. `PUT` to the same address replaces them, then the catalog is synced; if the
+  sync rejects the files or fails, they are put back as they were.
+- `GET` returns a `version` (a hash of `task.yaml` and every fixture). `PUT` must send it back; a
+  task changed since then, in an editor or another tab, is refused with 409 instead of being
+  overwritten.
+- Only the top-level keys of `task.yaml` whose value changed are rewritten, so comments on the
+  others stay. Fixtures are written and removed one by one: other entries in `fixtures/` (such
+  as `.DS_Store`) are left alone, and a path that goes through a symbolic link is refused.
+- The suite and the task's folder name cannot change while editing (they identify the task in
+  earlier runs and in `suite.yaml`). A suite with `from:` edits the borrowed task in its own
+  folder, so the change applies to every suite that lists it.
+- Fixture paths are now checked more strictly when creating and editing: unique ignoring case,
+  no empty or `.` parts, and no file that is also a folder of another. JSON requests may be up to
+  64 MB, since a save sends all of a task's fixtures (up to 50 × 1 MB).
+- **Why:** fixing a wrong expected answer or a rubric should not mean editing YAML by hand or
+  recreating the task. Writing the files keeps them the source of truth (D16, D58), and earlier
+  runs keep their snapshot (D17), so their results do not change.
+- **Rejected:** editing the database copy (the next sync would undo it); a free YAML editor in
+  the browser (same reason as in D58); renaming or moving tasks (the slug links runs, suites and
+  experiment history).
+
 ## Assumptions
 - A1. The user has an API key for at least one supported provider, or a local
   OpenAI-compatible server.

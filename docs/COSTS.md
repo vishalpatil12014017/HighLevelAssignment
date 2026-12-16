@@ -13,6 +13,7 @@ All numbers below are measured from the platform's own database unless marked as
 |---|---|
 | The agent's model calls, billed by each configuration's provider | The web app, the API and the SQLite database |
 | The LLM judge's calls (tasks with an `llm_judge` scorer only), billed by the judge's provider | Hermes Agent (open source) |
+| AI task drafts (**Draft with AI** on New task), billed by the provider picked for the draft | Form / JSON editing of tasks |
 | | All automated tests (offline; the live tests are opt-in) |
 | | CI on GitHub Actions (no API calls) |
 | | Browsing results and inspecting past trials |
@@ -58,6 +59,12 @@ the graded suite as on the core suite.
 About **$0.003-0.004 per graded answer** with Sonnet 5.5 as the judge (the rubric, the answer,
 and for some tasks the source text). In the graded experiment, 18 graded answers cost $0.071.
 Only tasks with an LLM-judge scorer use it: 3 of 15 in the graded suite, 2 of 12 in the core suite.
+
+## Task draft cost
+
+One draft is one model call, two if the first reply needs a repair. A real draft with Sonnet 5.5
+(a CSV task with a test command and a judge rubric) used 3.7k tokens and cost **$0.02**; the form
+shows the tokens and cost of every draft. Drafting with Haiku 5.5 costs about a twentieth of that.
 
 ## Estimating an experiment
 

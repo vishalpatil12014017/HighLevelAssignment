@@ -5,6 +5,7 @@ import { ScoringService } from './scoring.service.js';
 
 @Module({
   providers: [ScoringService, LlmJudgeScorer, JudgeClientFactory],
-  exports: [ScoringService],
+  // The task drafter reuses the judge's provider clients.
+  exports: [ScoringService, JudgeClientFactory],
 })
 export class ScoringModule {}

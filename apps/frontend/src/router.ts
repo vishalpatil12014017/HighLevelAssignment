@@ -15,6 +15,12 @@ export const router = createRouter({
     { path: '/trials/:id', name: 'trial', component: () => import('./pages/TrialPage.vue'), props: true },
     { path: '/catalog', name: 'catalog', component: () => import('./pages/CatalogPage.vue') },
     { path: '/tasks/new', name: 'new-task', component: () => import('./pages/NewTaskPage.vue') },
+    {
+      path: '/suites/:suite/tasks/:task/edit',
+      name: 'edit-task',
+      component: () => import('./pages/NewTaskPage.vue'),
+      props: (route) => ({ editSuite: route.params.suite, editTask: route.params.task }),
+    },
     { path: '/configs/new', name: 'new-config', component: () => import('./pages/NewConfigPage.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

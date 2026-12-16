@@ -6,11 +6,12 @@ import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module.js';
 import { AppConfig } from './config/app-config.js';
 import { loadRootEnv } from './config/paths.js';
+import { configureHttp } from './http-setup.js';
 
 async function bootstrap(): Promise<void> {
   loadRootEnv();
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
-  app.setGlobalPrefix('api');
+  configureHttp(app);
   app.enableShutdownHooks();
 
   const config = app.get(AppConfig);

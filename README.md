@@ -8,6 +8,39 @@ a significance test. Every run can be opened to see exactly why it passed or fai
 
 Built with NestJS, Vue 3 and TypeScript; runs locally with one command.
 
+## Why this app is needed
+
+Choosing how to set up an AI agent is usually decided by trying a few prompts and going with a
+feeling. That fails for three reasons:
+
+- **Agents are not consistent.** The same agent can pass a task once and fail it the next time.
+  One or two tries cannot tell a real improvement from luck.
+- **Changes have side effects.** A cheaper model, a new skill or a longer system prompt can help
+  on easy tasks and quietly break hard ones. You only see this if you test across many tasks.
+- **"Better" is hard to measure.** Some answers can be checked exactly; others, such as a
+  summary, need tests or a judge with clear criteria. Without a fixed method, every comparison is
+  an opinion.
+
+This app makes it a measurement. Run the same tasks several times under each setup, score every
+answer the same way, and get a verdict that says whether the difference is real, with the
+evidence to inspect.
+
+## How it is useful
+
+- **Pick a model with data.** See whether a more expensive model is worth it for your tasks,
+  with pass rates, cost and time side by side. In the graded experiment below, two models tied
+  on easy tasks and were far apart on hard ones.
+- **Check that a change actually helps.** Before rolling out a skill, a memory setting or a new
+  prompt, compare it with what you have now. In the sample experiments, memory and a team style
+  skill each made a clear, measurable difference.
+- **Catch regressions before an upgrade.** Re-run your suite when a provider ships a new model
+  version, and see which tasks got worse, not just the average.
+- **Test on your own work, not on public benchmarks.** Add tasks with your own data and your own
+  judging criteria. Describe a task in plain words and AI drafts it; edit tasks at any time. They
+  are saved as files you can review and commit.
+- **Understand every failure.** Open any trial to see each tool call, the final answer and why
+  each check passed or failed, so you can fix the agent or the task.
+
 ![A run report: verdict, per-difficulty table and per-task results](docs/images/graded-run-report.png)
 
 Video of the working system: [Watch the demo recording](https://drive.google.com/file/d/10fUBA_1h8rIAPC_d73lpC9WqQ5bF5nRR/view?usp=sharing).
@@ -53,11 +86,70 @@ The app listens on 127.0.0.1 only; see `.env.example` for every setting.
    where the configurations differ, listed first.
 3. **Inspect a trial.** Every tool call and result, the final answer, each scorer's verdict and
    reason, tokens, time and cost.
-4. **Add your own.** **Tasks & configs** has forms for new tasks (six scoring methods,
+4. **Add and edit your own.** **Tasks & configs** has forms for new tasks (six scoring methods,
    starting files) and new configurations (any model from a provider whose key is set, tools,
-   skills, memory). They are saved as YAML files in the repository, like the samples.
-5. **Choose the judge.** A new experiment can pick any available model as the LLM judge; the
+   skills, memory). **Edit** on any task, the samples included, opens it in the same form. All of
+   it is saved as YAML files in the repository, like the samples.
+5. **Draft a task with AI.** On **New task**, describe what the task should test in your own
+   words and pick a model: it drafts the prompt, the scorers (including an LLM-judge rubric) and
+   small starting files into the form. Review and edit it, then save; nothing is saved before
+   that, and any shell command it suggests must be read and acknowledged first.
+6. **Edit as JSON.** The **Form / JSON** switch on **New task** shows the whole task as JSON, to
+   copy, paste or edit; it is checked by the same rules as the form.
+7. **Choose the judge.** A new experiment can pick any available model as the LLM judge; the
    default comes from `.env`.
+
+## Bring your own tasks and data
+
+You are not limited to the sample suites. Every task is a prompt, the files the agent starts
+with (your dataset), and the scorers that decide whether it passed, including LLM-judge
+criteria you write yourself. Everything starts on **Tasks & configs**: **New task** adds one,
+and **Edit** next to any task changes it. Both are saved as YAML in `tasks/`, like the samples.
+
+![Tasks & configs: the New task button, and an Edit button on every task of a suite](docs/images/catalog-add-and-edit.png)
+
+There are three ways to create a task, all on **New task**:
+
+**1. Describe it in plain words and let AI draft it.** Type what the task should test and pick
+a model. The draft comes back with the model's notes on what to check, plus tokens and cost:
+
+![Draft with AI: a plain-language description, the model picker, and the review notes on the draft](docs/images/ai-draft-from-query.png)
+
+**2. Use your own dataset.** The draft (or you) fills in the prompt and the starting files. Add
+files with **Add file**, paste their content, or load them from disk:
+
+![The drafted task: name, prompt, tags, and a starting file with three customer emails](docs/images/task-with-dataset.png)
+
+**3. Set your own judging criteria.** Combine exact checks, tests and an LLM judge with your own
+rubric and pass threshold; the judge can read your files as trusted reference. Any shell command
+must be read and acknowledged before the task can be saved:
+
+![An LLM-judge scorer with a custom rubric and reference file, and the warning that lists a drafted test command](docs/images/judge-rubric-and-command-review.png)
+
+**Or paste it as JSON.** The **Form / JSON** switch shows the whole task, data included, as
+editable JSON: copy it to reuse a task, or paste one in. It is checked by the same rules as the
+form:
+
+![The same task as JSON, with a Copy button](docs/images/task-as-json.png)
+
+Nothing is saved until you click **Create task**. The same body works with the API:
+`curl -X POST localhost:3000/api/tasks -H 'content-type: application/json' -d @task.json`.
+
+**Edit a task later.** **Edit** opens a saved task in the same form, filled in from its files:
+prompt, starting files, scorers and rubric. The JSON switch works here too. The suite and the
+task's folder stay fixed:
+
+![Editing a saved task: its files' location, the fixed suite, and the time limit being changed](docs/images/edit-task.png)
+
+**Save changes** writes the task back to its `task.yaml` and `fixtures/`. Only what changed is
+rewritten, so comments in untouched parts of the file stay. Earlier runs keep their own copy of
+the task, so their results do not change. If the files changed after you opened the task, for
+example in an editor or another tab, the save is refused rather than overwriting them:
+
+![The end of the edit form: a test command scorer and the Save changes button](docs/images/edit-task-save.png)
+
+The API equivalent: `GET /api/suites/<suite>/tasks/<task>` returns the task with a `version`, and
+`PUT` to the same address takes `{ version, task, fixtures }`.
 
 ## What's inside
 

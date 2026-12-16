@@ -1,39 +1,22 @@
 import { z } from 'zod';
 import {
   describeHttpError,
+  forStructuredOutput,
   GradeSchema,
   JUDGE_TIMEOUT_MS,
+  parseJsonReply,
+  type JsonClient,
+  type JsonRequest,
+  type JsonResult,
   type JudgeClient,
   type JudgeRequest,
   type JudgeResult,
 } from './judge-client.js';
 
-/** JSON Schema keywords structured outputs do not accept; zod re-checks them after parsing. */
-const UNSUPPORTED_KEYWORDS = new Set([
-  '$schema',
-  'minimum',
-  'maximum',
-  'exclusiveMinimum',
-  'exclusiveMaximum',
-  'multipleOf',
-  'minLength',
-  'maxLength',
-]);
-
-function forStructuredOutput(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(forStructuredOutput);
-  if (typeof value !== 'object' || value === null) return value;
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(([key]) => !UNSUPPORTED_KEYWORDS.has(key))
-      .map(([key, v]) => [key, forStructuredOutput(v)]),
-  );
-}
-
 /** The judge's reply must be JSON matching this schema (structured outputs). */
-const GRADE_FORMAT = { type: 'json_schema', schema: forStructuredOutput(z.toJSONSchema(GradeSchema)) };
+const GRADE_SCHEMA = forStructuredOutput(z.toJSONSchema(GradeSchema)) as Record<string, unknown>;
 
-/** If the judge model declines, the API re-runs the request on a fallback model it chooses. */
+/** If the model declines, the API re-runs the request on a fallback model it chooses. */
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 
 interface MessagesResponse {
@@ -44,7 +27,7 @@ interface MessagesResponse {
 }
 
 /** Calls the Anthropic Messages API directly. */
-export class AnthropicJudgeClient implements JudgeClient {
+export class AnthropicJudgeClient implements JudgeClient, JsonClient {
   constructor(
     private readonly apiKey: string,
     private readonly baseUrl: string,
@@ -52,6 +35,24 @@ export class AnthropicJudgeClient implements JudgeClient {
   ) {}
 
   async grade({ model, system, prompt }: JudgeRequest): Promise<JudgeResult> {
+    const { json, usage, servedBy } = await this.completeJson({
+      model,
+      system,
+      prompt,
+      jsonSchema: GRADE_SCHEMA,
+      jsonInstruction: '',
+      role: 'Judge',
+      act: 'grade this answer',
+      product: 'grade',
+      timeoutMs: JUDGE_TIMEOUT_MS,
+      // Thinking is on by default on current models and counts toward this limit.
+      maxTokens: 16_000,
+    });
+    return { ...GradeSchema.parse(json), usage, ...(servedBy ? { servedBy } : {}) };
+  }
+
+  async completeJson(request: JsonRequest): Promise<JsonResult> {
+    const { model, system, prompt, jsonSchema, jsonInstruction, role, act, product, timeoutMs, maxTokens } = request;
     const res = await this.fetchFn(`${this.baseUrl}/v1/messages`, {
       method: 'POST',
       headers: {
@@ -62,24 +63,26 @@ export class AnthropicJudgeClient implements JudgeClient {
       },
       body: JSON.stringify({
         model,
-        // Thinking is on by default on current models and counts toward this limit.
-        max_tokens: 16_000,
-        system,
+        max_tokens: maxTokens,
+        system: jsonSchema ? system : `${system}\n\n${jsonInstruction}`,
         messages: [{ role: 'user', content: prompt }],
-        output_config: { format: GRADE_FORMAT, effort: 'medium' },
+        output_config: {
+          ...(jsonSchema ? { format: { type: 'json_schema', schema: jsonSchema } } : {}),
+          effort: 'medium',
+        },
         fallbacks: 'default',
       }),
-      signal: AbortSignal.timeout(JUDGE_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) throw new Error(`Anthropic API error ${await describeHttpError(res)}`);
 
     const body = (await res.json()) as MessagesResponse;
-    if (body.stop_reason === 'refusal') throw new Error('Judge refused to grade this answer');
-    if (body.stop_reason === 'max_tokens') throw new Error('Judge output was cut off (max_tokens)');
+    if (body.stop_reason === 'refusal') throw new Error(`${role} refused to ${act}`);
+    if (body.stop_reason === 'max_tokens') throw new Error(`${role} output was cut off (max_tokens)`);
     const text = body.content.find((b) => b.type === 'text')?.text;
-    if (!text) throw new Error('Judge returned no grade');
+    if (!text) throw new Error(`${role} returned no ${product}`);
     return {
-      ...GradeSchema.parse(JSON.parse(text)),
+      json: parseJsonReply(text, role),
       usage: { inputTokens: body.usage.input_tokens, outputTokens: body.usage.output_tokens },
       servedBy: body.model,
     };

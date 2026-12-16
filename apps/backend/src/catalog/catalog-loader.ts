@@ -16,7 +16,8 @@ import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 
 const MAX_FIXTURE_BYTES = 1_000_000;
-const IGNORED_FILES = new Set(['.DS_Store']);
+/** Files in fixtures/ that are never part of a task (left by the OS). */
+export const IGNORED_FILES = new Set(['.DS_Store']);
 
 export interface CatalogError {
   file: string;

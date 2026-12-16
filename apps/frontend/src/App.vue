@@ -43,7 +43,8 @@ const links = [
       </div>
     </header>
     <main class="mx-auto max-w-6xl px-4 py-6">
-      <RouterView />
+      <!-- Keyed by path: New task and Edit task share a page, and must not share its state. -->
+      <RouterView :key="$route.path" />
     </main>
   </div>
 </template>

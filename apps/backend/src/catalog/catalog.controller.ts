@@ -1,16 +1,24 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, Post } from '@nestjs/common';
-import { CreateConfigSchema, CreateExperimentSchema, CreateTaskSchema } from '@evals/shared';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  NotFoundException,
+  Param,
+  Post,
+  Put,
+} from '@nestjs/common';
+import { CreateConfigSchema, CreateExperimentSchema, CreateTaskSchema, UpdateTaskSchema } from '@evals/shared';
 import { z } from 'zod';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CatalogWriter } from './catalog-writer.service.js';
-import { CatalogService } from './catalog.service.js';
 import { ExperimentsService } from './experiments.service.js';
 
 @Controller()
 export class CatalogController {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly catalog: CatalogService,
     private readonly experiments: ExperimentsService,
     private readonly writer: CatalogWriter,
   ) {}
@@ -18,7 +26,7 @@ export class CatalogController {
   /** Re-imports tasks/, configs/ and experiments/ from disk. */
   @Post('catalog/sync')
   sync() {
-    return this.catalog.sync();
+    return this.writer.sync();
   }
 
   @Get('suites')
@@ -79,6 +87,18 @@ export class CatalogController {
   @HttpCode(201)
   createTask(@Body() body: unknown) {
     return this.writer.createTask(parse(CreateTaskSchema, body, 'Invalid task'));
+  }
+
+  /** A task as saved on disk (task.yaml and fixtures), for the edit form. */
+  @Get('suites/:suite/tasks/:task')
+  taskForEditing(@Param('suite') suite: string, @Param('task') task: string) {
+    return this.writer.taskForEditing(suite, task);
+  }
+
+  /** Rewrites tasks/<suite>/<task>/ (task.yaml + fixtures/) and syncs. */
+  @Put('suites/:suite/tasks/:task')
+  updateTask(@Param('suite') suite: string, @Param('task') task: string, @Body() body: unknown) {
+    return this.writer.updateTask(suite, task, parse(UpdateTaskSchema, body, 'Invalid task'));
   }
 
   @Get('skills')

@@ -1,5 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query';
-import type { CreateConfigInput, CreateExperimentInput, CreateTaskInput } from '@evals/shared';
+import type {
+  CreateConfigInput,
+  CreateExperimentInput,
+  CreateTaskInput,
+  DraftTaskRequest,
+  TaskDraftResponse,
+  TaskForEditing,
+  UpdateTaskInput,
+} from '@evals/shared';
 import { computed, toValue, type MaybeRefOrGetter } from 'vue';
 import { api } from './client';
 import type {
@@ -26,6 +34,7 @@ export const keys = {
   trial: (id: string) => ['trial', id] as const,
   suites: ['suites'] as const,
   suite: (slug: string) => ['suite', slug] as const,
+  taskForEditing: (suite: string, task: string) => ['task-for-editing', suite, task] as const,
   configs: ['configs'] as const,
   providers: ['providers'] as const,
   models: (provider: string) => ['models', provider] as const,
@@ -103,6 +112,47 @@ export function useCreateTask() {
       void client.invalidateQueries({ queryKey: keys.suites });
       void client.invalidateQueries({ queryKey: ['suite'] });
     },
+  });
+}
+
+/** A task as saved on disk, for the edit form. Read once: refetching would reset the form. */
+export const useTaskForEditing = (
+  suite: MaybeRefOrGetter<string | undefined>,
+  task: MaybeRefOrGetter<string | undefined>,
+) =>
+  useQuery({
+    queryKey: computed(() => keys.taskForEditing(toValue(suite) ?? '', toValue(task) ?? '')),
+    queryFn: () =>
+      api<TaskForEditing>(`/suites/${encodeURIComponent(toValue(suite)!)}/tasks/${encodeURIComponent(toValue(task)!)}`),
+    enabled: computed(() => !!toValue(suite) && !!toValue(task)),
+    staleTime: Infinity,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+
+export function useUpdateTask() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ suite, task, input }: { suite: string; task: string; input: UpdateTaskInput }) =>
+      api<{ suite: string; task: string }>(`/suites/${encodeURIComponent(suite)}/tasks/${encodeURIComponent(task)}`, {
+        method: 'PUT',
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: keys.suites });
+      void client.invalidateQueries({ queryKey: ['suite'] });
+      // Not refetched now: the open form would be reloaded under the user (the page navigates away).
+      void client.invalidateQueries({ queryKey: ['task-for-editing'], refetchType: 'none' });
+    },
+  });
+}
+
+/** Drafts a task from a plain-language message with an AI model. Saves nothing. */
+export function useDraftTask() {
+  return useMutation({
+    mutationFn: (input: DraftTaskRequest) =>
+      api<TaskDraftResponse>('/tasks/draft', { method: 'POST', body: JSON.stringify(input) }),
   });
 }
 
