@@ -101,7 +101,7 @@ tokens; failures (bad flags, billing, gateway) still end with a `result` event c
 - New: D12 runner owns the gateway lifecycle, D13 workspaces outside the repo,
   D14 cost computed from tokens.
 
-## Interview notes
+## Design notes
 - **Why a spike first:** the runner is the core of the platform, and the docs did not cover
   isolation or structured output in enough detail. Ten cheap runs (≈ $0.01) removed the
   guesswork before any code depended on it.

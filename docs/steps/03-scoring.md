@@ -48,7 +48,7 @@ Type-check clean · 37 backend + 7 shared tests pass · live judge test (2 real 
 Run the live test yourself: `RUN_LIVE_TESTS=1 npx vitest run test/scoring/judge.live.spec.ts`
 (in `apps/backend`; costs about $0.01).
 
-## Interview notes
+## Design notes
 - **Why several scorer types:** deterministic checks are cheap and exact; the judge covers
   open-ended answers; tool-call checks measure *how* the agent worked, not just the answer.
 - **Why reasons on every score:** "failed" is not actionable; "expected 391, got 392" is.

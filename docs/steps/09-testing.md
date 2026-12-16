@@ -60,7 +60,7 @@ paid API calls (live tests are opt-in and never run in CI).
 - **Coverage floor (Step 10a):** new shared code (`slugify`, the create schemas) dropped the
   shared package below its floor before it reached CI; tests were added.
 
-## Interview notes
+## Design notes
 - **Why a fake Hermes:** the hardest paths (crash, hang, garbage output, cancel) cannot be
   triggered reliably with a real model; the fake makes them deterministic, fast and free.
 - **Why test the tasks themselves:** a wrong expected answer would silently punish correct

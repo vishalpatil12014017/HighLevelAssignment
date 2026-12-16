@@ -12,7 +12,7 @@
 - **Workspaces:** one install for the whole repo; backend and frontend can share
   types from `packages/shared` (see D5 in DECISIONS.md).
 - **`.env` ignored, `.env.example` committed:** secrets (the OpenRouter key) never
-  reach Git, while reviewers still see exactly which variables to set.
+  reach Git, while anyone cloning it still sees exactly which variables to set.
 - **Database and `.data/` ignored:** run results are local state, not source code.
 - **`engines` + `.nvmrc`:** fail fast on an unsupported Node version instead of
   hitting confusing build errors later.
@@ -21,7 +21,7 @@
 - `git status` shows no `.env`, `node_modules` or `*.db` files.
 - `node -v` is 20.19 or newer.
 
-## Interview notes
+## Design notes
 - The repo is set up so a secret can't be committed by accident: the ignore rules
   come before any code exists.
 - Workspaces are empty at this point; each app is added in its own step so the

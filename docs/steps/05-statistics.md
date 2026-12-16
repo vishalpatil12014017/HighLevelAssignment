@@ -46,7 +46,7 @@
   unpriced trials; fewer than 2 tasks → `insufficient_data`;
 - the report endpoint on a full fake-Hermes run.
 
-## Interview notes
+## Design notes
 - **"How confident can we be?"** — the CI answers *how big*, the p-value answers *could this be
   chance*, the power note answers *could we have missed a real difference*.
 - **"No significant difference" is not "the same".** With 12 tasks only large differences are

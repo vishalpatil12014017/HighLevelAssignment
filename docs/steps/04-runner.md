@@ -70,7 +70,7 @@ GET  /api/trials/:id                  one trial: events, scores, task and config
   running; only `warm` left under `profiles/`. Observed cost: **≈ $0.0005 per trivial trial**
   (file tools only). The first run on a new machine also builds Hermes' runtime (~1.1 GB, a few minutes).
 
-## Interview notes
+## Design notes
 - **Why a snapshot per run:** results stay explainable even after tasks or configs change.
 - **Why filtered environment + one key per profile:** Hermes reads keys from its environment too;
   without filtering a trial could silently use another provider's key.

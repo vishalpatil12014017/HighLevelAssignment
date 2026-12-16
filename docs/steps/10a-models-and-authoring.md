@@ -112,7 +112,7 @@ The custom endpoint's model list does not load against Anthropic's API (it expec
 auth header), and the form falls back to typing the model ID, as designed. Direct OpenAI is
 covered by tests only, because no OpenAI key was available. Cost of the live check: under $0.01.
 
-## Interview notes
+## Design notes
 - *Why write YAML instead of saving to the database?* One source of truth. Anything created in
   the UI is a reviewable file; the sync is the only path into the database (D16, D58).
 - *Why not show every provider?* A model that cannot run would only fail later in pre-flight.

@@ -52,7 +52,7 @@ Design points:
   `-s house-style`, Haiku answered in exact house format — the skill loads, so the skill
   experiment measures something real.
 
-## Interview notes
+## Design notes
 - **Why YAML in git:** tasks and configs are reviewed like code; a result can always be traced to
   the exact definition (plus the run snapshot).
 - **Why three suites:** a generic task set cannot show the value of a skill or of memory; each

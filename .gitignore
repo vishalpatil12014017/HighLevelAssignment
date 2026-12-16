@@ -35,5 +35,5 @@ tmp/
 .claude/
 CLAUDE.md
 
-# The assignment brief stays local (it is not ours to publish)
+# Local PDFs (reference material) are not published
 /*.pdf

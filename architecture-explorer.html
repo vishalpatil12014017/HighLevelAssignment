@@ -1,0 +1,1268 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Agent Evals — Visual Sidebar & Flow Explorer</title>
+    <style>
+      :root {
+        --bg: #0b1120;
+        --fg: #f8fafc;
+        --card: #111827;
+        --sidebar: #0f172a;
+        --border: #1f2937;
+        --card-border: #1e293b;
+        --muted: #94a3b8;
+        --accent: #182234;
+        --primary: #38bdf8;
+        --primary-fg: #0b1120;
+        --c-script: #f59e0b;
+        --c-frontend: #38bdf8;
+        --c-backend: #a78bfa;
+        --c-hermes: #34d399;
+        --c-db: #fb7185;
+        --c-dir: #94a3b8;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 16px;
+        background: var(--bg);
+        color: var(--fg);
+        font-family:
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          sans-serif;
+        font-size: 14px;
+        line-height: 1.4;
+        -webkit-font-smoothing: antialiased;
+      }
+      .container {
+        max-width: 1320px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      .panel {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 16px;
+      }
+      .header-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 700;
+      }
+      h2 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 700;
+      }
+      .sub {
+        margin: 4px 0 0 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+      }
+      .btn {
+        padding: 6px 12px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--bg);
+        color: var(--fg);
+        font-size: 12px;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .btn:hover {
+        background: var(--accent);
+      }
+      .btn:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      .tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding-top: 12px;
+        margin-top: 12px;
+        border-top: 1px solid var(--card-border);
+      }
+      .tab-btn {
+        padding: 8px 12px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--bg);
+        color: var(--fg);
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .tab-btn:hover {
+        background: var(--accent);
+      }
+      .tab-btn.selected {
+        background: var(--primary);
+        color: var(--primary-fg);
+        border-color: var(--primary);
+        font-weight: 600;
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        margin-top: 10px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .legend-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        display: inline-block;
+        flex-shrink: 0;
+      }
+      .main-grid {
+        display: grid;
+        grid-template-columns: 440px 1fr;
+        gap: 16px;
+        align-items: start;
+      }
+      @media (max-width: 960px) {
+        .main-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .sidebar {
+        background: var(--sidebar);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 14px;
+      }
+      .panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding-bottom: 10px;
+        margin-bottom: 10px;
+        border-bottom: 1px solid var(--card-border);
+      }
+      .eyebrow {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--muted);
+      }
+      .toggle-label {
+        font-size: 12px;
+        color: var(--muted);
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+      }
+      .tree {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+      }
+      .tree-row {
+        width: 100%;
+        text-align: left;
+        background: transparent;
+        border: 1px solid transparent;
+        color: var(--fg);
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 8px;
+        border-radius: 6px;
+        padding: 5px 8px;
+        font-family: inherit;
+        font-size: 12px;
+        text-decoration: none;
+      }
+      .tree-row.clickable {
+        cursor: pointer;
+      }
+      .tree-row.clickable:hover {
+        background: var(--accent);
+        opacity: 1 !important;
+      }
+      .tree-row.dim {
+        opacity: 0.65;
+      }
+      .tree-row.dir {
+        opacity: 0.92;
+        font-weight: 600;
+      }
+      .tree-row.active {
+        background: var(--accent);
+        border-color: var(--primary);
+        opacity: 1;
+      }
+      .tree-left {
+        min-width: 0;
+        flex: 1;
+      }
+      .tree-name-line {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .tree-note {
+        font-family:
+          system-ui,
+          -apple-system,
+          sans-serif;
+        font-size: 12px;
+        color: var(--muted);
+        padding-left: 14px;
+        margin-top: 2px;
+      }
+      .step-pill {
+        padding: 1px 6px;
+        border-radius: 4px;
+        font-family:
+          system-ui,
+          -apple-system,
+          sans-serif;
+        font-size: 11px;
+        font-weight: 700;
+        background: var(--primary);
+        color: var(--primary-fg);
+      }
+      .diagram {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .step-card {
+        width: 100%;
+        text-align: left;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: var(--bg);
+        color: var(--fg);
+        padding: 14px;
+        cursor: pointer;
+      }
+      .step-card:hover {
+        border-color: var(--primary);
+      }
+      .step-card.selected {
+        background: var(--accent);
+        border-color: var(--primary);
+        box-shadow: 0 0 0 1px var(--primary);
+      }
+      .step-card.dim {
+        opacity: 0.5;
+      }
+      .step-top {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .step-num {
+        width: 24px;
+        height: 24px;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--primary-fg);
+        flex-shrink: 0;
+      }
+      .step-title {
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .step-desc {
+        margin: 6px 0 0 34px;
+        font-size: 12px;
+        color: var(--muted);
+        line-height: 1.5;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 10px 0 0 34px;
+      }
+      .chip {
+        padding: 3px 8px;
+        border-radius: 6px;
+        background: var(--card);
+        border: 1px solid var(--card-border);
+        color: var(--fg);
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-block;
+      }
+      .chip:hover {
+        border-color: var(--primary);
+      }
+      .arrow {
+        display: flex;
+        justify-content: center;
+        padding: 2px 0;
+        color: var(--muted);
+      }
+      .mono-counter {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        color: var(--muted);
+        padding: 0 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <header class="panel">
+        <div class="header-top">
+          <div>
+            <h1>Agent Evals — Visual Map</h1>
+            <p class="sub">
+              Pick a flow below, then click any step box to light up its files. Click any file to open its source on
+              GitHub.
+            </p>
+          </div>
+          <div class="controls">
+            <button id="prevBtn" type="button" class="btn">← Prev</button>
+            <span id="stepCounter" class="mono-counter">All steps</span>
+            <button id="nextBtn" type="button" class="btn">Next →</button>
+            <button id="showAllBtn" type="button" class="btn">Show All</button>
+          </div>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="Choose flow">
+          <button data-flow="start" type="button" class="tab-btn">1. When we run <code>npm start</code></button>
+          <button data-flow="config" type="button" class="tab-btn">2. When we add a New Configuration</button>
+          <button data-flow="experiment" type="button" class="tab-btn">3. When we run an Experiment</button>
+        </div>
+
+        <div class="legend">
+          <span class="legend-item"><span class="dot" style="background: var(--c-script)"></span> Scripts / CLI</span>
+          <span class="legend-item"
+            ><span class="dot" style="background: var(--c-frontend)"></span> Frontend (Vue 3)</span
+          >
+          <span class="legend-item"
+            ><span class="dot" style="background: var(--c-backend)"></span> Backend (NestJS)</span
+          >
+          <span class="legend-item"
+            ><span class="dot" style="background: var(--c-hermes)"></span> Hermes / Scoring</span
+          >
+          <span class="legend-item"><span class="dot" style="background: var(--c-db)"></span> YAML / SQLite DB</span>
+        </div>
+      </header>
+
+      <div class="main-grid">
+        <aside class="sidebar">
+          <div class="panel-head">
+            <span class="eyebrow">Explorer · CompareLLMPerformance</span>
+            <label class="toggle-label">
+              <input id="onlyActiveToggle" type="checkbox" />
+              Highlight only
+            </label>
+          </div>
+          <div id="sidebarTree" class="tree"></div>
+        </aside>
+
+        <main class="panel">
+          <div class="panel-head" style="margin-bottom: 14px">
+            <div>
+              <h2 id="flowTitle"></h2>
+              <p id="flowSubtitle" class="sub"></p>
+            </div>
+          </div>
+          <div id="flowDiagram" class="diagram"></div>
+        </main>
+      </div>
+    </div>
+
+    <script>
+      const REPO_URL = 'https://github.com/vishalpatil12014017/CompareLLMPerformance/blob/main';
+
+      const TREE = [
+        {
+          id: '.data/evals.db',
+          depth: 0,
+          kind: 'db',
+          label: '.data/evals.db',
+          note: 'SQLite DB (runs, trials, events, scores)',
+        },
+        {
+          id: '.github/ci',
+          path: '.github/workflows/ci.yml',
+          depth: 0,
+          kind: 'script',
+          label: '.github/workflows/ci.yml',
+          note: 'Lint, typecheck, test + coverage on push',
+        },
+        { id: 'apps', depth: 0, kind: 'dir', label: 'apps/', note: '' },
+
+        { id: 'backend', depth: 1, kind: 'dir', label: 'backend/ (NestJS API)', note: '' },
+        {
+          id: 'prisma/schema',
+          path: 'apps/backend/prisma/schema.prisma',
+          depth: 2,
+          kind: 'db',
+          label: 'prisma/schema.prisma',
+          note: 'DB tables + migrations/',
+        },
+        { id: 'src', depth: 2, kind: 'dir', label: 'src/', note: '' },
+
+        { id: 'catalog-dir', depth: 3, kind: 'dir', label: 'catalog/', note: 'YAML ↔ SQLite' },
+        {
+          id: 'catalog-loader',
+          path: 'apps/backend/src/catalog/catalog-loader.ts',
+          depth: 4,
+          kind: 'backend',
+          label: 'catalog-loader.ts',
+          note: 'Reads & validates YAML files',
+        },
+        {
+          id: 'catalog-writer',
+          path: 'apps/backend/src/catalog/catalog-writer.service.ts',
+          depth: 4,
+          kind: 'backend',
+          label: 'catalog-writer.service.ts',
+          note: 'Writes new YAML from UI + rollback',
+        },
+        {
+          id: 'catalog-ctrl',
+          path: 'apps/backend/src/catalog/catalog.controller.ts',
+          depth: 4,
+          kind: 'backend',
+          label: 'catalog.controller.ts',
+          note: 'API: /suites, /configs, /tasks, /experiments',
+        },
+        {
+          id: 'catalog-svc',
+          path: 'apps/backend/src/catalog/catalog.service.ts',
+          depth: 4,
+          kind: 'backend',
+          label: 'catalog.service.ts',
+          note: 'Syncs YAML → SQLite on startup',
+        },
+        {
+          id: 'experiments-svc',
+          path: 'apps/backend/src/catalog/experiments.service.ts',
+          depth: 4,
+          kind: 'backend',
+          label: 'experiments.service.ts',
+          note: 'Lists & creates experiments in DB',
+        },
+
+        { id: 'common-dir', depth: 3, kind: 'dir', label: 'common/', note: '' },
+        {
+          id: 'process',
+          path: 'apps/backend/src/common/process.ts',
+          depth: 4,
+          kind: 'backend',
+          label: 'process.ts',
+          note: 'Kills process group (-pid) on timeout',
+        },
+
+        { id: 'config-dir', depth: 3, kind: 'dir', label: 'config/', note: '' },
+        {
+          id: 'app-config',
+          path: 'apps/backend/src/config/app-config.ts',
+          depth: 4,
+          kind: 'backend',
+          label: 'app-config.ts',
+          note: 'Validates .env settings with Zod',
+        },
+        {
+          id: 'paths',
+          path: 'apps/backend/src/config/paths.ts',
+          depth: 4,
+          kind: 'backend',
+          label: 'paths.ts',
+          note: 'Finds repo root & loads .env',
+        },
+
+        {
+          id: 'health-ctrl',
+          path: 'apps/backend/src/health/health.controller.ts',
+          depth: 3,
+          kind: 'backend',
+          label: 'health/health.controller.ts',
+          note: 'GET /api/health (used on startup)',
+        },
+        {
+          id: 'prisma-svc',
+          path: 'apps/backend/src/prisma/prisma.service.ts',
+          depth: 3,
+          kind: 'db',
+          label: 'prisma/prisma.service.ts',
+          note: 'Connects Prisma 7 to SQLite file',
+        },
+
+        { id: 'providers-dir', depth: 3, kind: 'dir', label: 'providers/', note: 'AI vendors & prices' },
+        {
+          id: 'model-list',
+          path: 'apps/backend/src/providers/model-list.service.ts',
+          depth: 4,
+          kind: 'backend',
+          label: 'model-list.service.ts',
+          note: 'Fetches /models list + OpenRouter prices',
+        },
+        {
+          id: 'pricing',
+          path: 'apps/backend/src/providers/pricing.ts',
+          depth: 4,
+          kind: 'backend',
+          label: 'pricing.ts',
+          note: 'Cost math (splits cached from input)',
+        },
+        {
+          id: 'providers-ctrl',
+          path: 'apps/backend/src/providers/providers.controller.ts',
+          depth: 4,
+          kind: 'backend',
+          label: 'providers.controller.ts',
+          note: 'GET /api/providers & /models',
+        },
+
+        { id: 'runner-dir', depth: 3, kind: 'dir', label: 'runner/', note: 'Runs Hermes trials' },
+        {
+          id: 'hermes-cli',
+          path: 'apps/backend/src/runner/hermes/hermes-cli.ts',
+          depth: 4,
+          kind: 'hermes',
+          label: 'hermes/hermes-cli.ts',
+          note: 'Spawns `hermes chat`, strips env keys',
+        },
+        {
+          id: 'hermes-events',
+          path: 'apps/backend/src/runner/hermes/hermes-events.ts',
+          depth: 4,
+          kind: 'hermes',
+          label: 'hermes/hermes-events.ts',
+          note: 'Parses JSONL stdout lines',
+        },
+        {
+          id: 'hermes-profile',
+          path: 'apps/backend/src/runner/hermes/hermes-profile.ts',
+          depth: 4,
+          kind: 'hermes',
+          label: 'hermes/hermes-profile.ts',
+          note: 'Writes config.yaml + 1-key .env + skills',
+        },
+        {
+          id: 'hermes-root',
+          path: 'apps/backend/src/runner/hermes/hermes-root.service.ts',
+          depth: 4,
+          kind: 'hermes',
+          label: 'hermes/hermes-root.service.ts',
+          note: 'Manages ~/.agent-evals/hermes-root + warm',
+        },
+        {
+          id: 'integrity',
+          path: 'apps/backend/src/runner/integrity.ts',
+          depth: 4,
+          kind: 'hermes',
+          label: 'integrity.ts',
+          note: 'Flags cheating trials as invalid',
+        },
+        {
+          id: 'run-events',
+          path: 'apps/backend/src/runner/run-events.service.ts',
+          depth: 4,
+          kind: 'backend',
+          label: 'run-events.service.ts',
+          note: 'In-memory pub/sub for live SSE',
+        },
+        {
+          id: 'run-lanes',
+          path: 'apps/backend/src/runner/run-lanes.ts',
+          depth: 4,
+          kind: 'backend',
+          label: 'run-lanes.ts',
+          note: 'Groups trials (trial vs sequence scope)',
+        },
+        {
+          id: 'run-scheduler',
+          path: 'apps/backend/src/runner/run-scheduler.service.ts',
+          depth: 4,
+          kind: 'backend',
+          label: 'run-scheduler.service.ts',
+          note: '1 run at a time, 3 parallel lanes',
+        },
+        {
+          id: 'runs-ctrl',
+          path: 'apps/backend/src/runner/runs.controller.ts',
+          depth: 4,
+          kind: 'backend',
+          label: 'runs.controller.ts',
+          note: 'POST /runs, SSE /stream, /report, /trials',
+        },
+        {
+          id: 'runs-svc',
+          path: 'apps/backend/src/runner/runs.service.ts',
+          depth: 4,
+          kind: 'backend',
+          label: 'runs.service.ts',
+          note: 'Preflight checks & freezes RunSnapshot',
+        },
+        {
+          id: 'trial-executor',
+          path: 'apps/backend/src/runner/trial-executor.ts',
+          depth: 4,
+          kind: 'hermes',
+          label: 'trial-executor.ts',
+          note: 'Prepares workspace, runs Hermes, timeout',
+        },
+        {
+          id: 'trial-runner',
+          path: 'apps/backend/src/runner/trial-runner.service.ts',
+          depth: 4,
+          kind: 'hermes',
+          label: 'trial-runner.service.ts',
+          note: 'Execute → score → integrity → save → clean',
+        },
+
+        { id: 'scoring-dir', depth: 3, kind: 'dir', label: 'scoring/', note: '6 ways to grade' },
+        {
+          id: 'scoring-svc',
+          path: 'apps/backend/src/scoring/scoring.service.ts',
+          depth: 4,
+          kind: 'hermes',
+          label: 'scoring.service.ts',
+          note: 'Runs exact/regex/file/tool/cmd/llm_judge',
+        },
+        {
+          id: 'judge-prompt',
+          path: 'apps/backend/src/scoring/judge/judge-prompt.ts',
+          depth: 4,
+          kind: 'hermes',
+          label: 'judge/judge-prompt.ts',
+          note: 'Trusted <reference> + tag injection guard',
+        },
+
+        { id: 'stats-dir', depth: 3, kind: 'dir', label: 'stats/', note: 'Math & winner verdict' },
+        {
+          id: 'report-svc',
+          path: 'apps/backend/src/stats/report.service.ts',
+          depth: 4,
+          kind: 'backend',
+          label: 'report.service.ts',
+          note: 'Loads Run + Trials from DB',
+        },
+        {
+          id: 'report',
+          path: 'apps/backend/src/stats/report.ts',
+          depth: 4,
+          kind: 'backend',
+          label: 'report.ts',
+          note: 'Task-paired diff + strict verdict rule',
+        },
+        {
+          id: 'stats',
+          path: 'apps/backend/src/stats/stats.ts',
+          depth: 4,
+          kind: 'backend',
+          label: 'stats.ts',
+          note: 'Bootstrap CI + exact permutation test',
+        },
+
+        {
+          id: 'app-module',
+          path: 'apps/backend/src/app.module.ts',
+          depth: 3,
+          kind: 'backend',
+          label: 'app.module.ts',
+          note: 'Wires all 7 NestJS modules',
+        },
+        {
+          id: 'main-ts',
+          path: 'apps/backend/src/main.ts',
+          depth: 3,
+          kind: 'backend',
+          label: 'main.ts',
+          note: 'Starts server on 127.0.0.1:3000 + UI fallback',
+        },
+
+        { id: 'frontend', depth: 1, kind: 'dir', label: 'frontend/ (Vue 3 UI)', note: '' },
+        {
+          id: 'queries',
+          path: 'apps/frontend/src/api/queries.ts',
+          depth: 2,
+          kind: 'frontend',
+          label: 'src/api/queries.ts',
+          note: 'TanStack Query hooks for API calls',
+        },
+        {
+          id: 'use-stream',
+          path: 'apps/frontend/src/composables/useRunStream.ts',
+          depth: 2,
+          kind: 'frontend',
+          label: 'src/composables/useRunStream.ts',
+          note: 'SSE listener → refetches REST data',
+        },
+        {
+          id: 'model-picker',
+          path: 'apps/frontend/src/components/ModelPicker.vue',
+          depth: 2,
+          kind: 'frontend',
+          label: 'src/components/ModelPicker.vue',
+          note: 'Provider + model picker',
+        },
+        {
+          id: 'charts',
+          path: 'apps/frontend/src/components/charts/CiScale.vue',
+          depth: 2,
+          kind: 'frontend',
+          label: 'src/components/charts/*',
+          note: 'SVG CiScale & PassRateBars',
+        },
+        {
+          id: 'new-config-vue',
+          path: 'apps/frontend/src/pages/NewConfigPage.vue',
+          depth: 2,
+          kind: 'frontend',
+          label: 'src/pages/NewConfigPage.vue',
+          note: 'Form to create a new agent config',
+        },
+        {
+          id: 'experiments-vue',
+          path: 'apps/frontend/src/pages/ExperimentsPage.vue',
+          depth: 2,
+          kind: 'frontend',
+          label: 'src/pages/ExperimentsPage.vue',
+          note: 'Home page: list + Run button',
+        },
+        {
+          id: 'run-vue',
+          path: 'apps/frontend/src/pages/RunPage.vue',
+          depth: 2,
+          kind: 'frontend',
+          label: 'src/pages/RunPage.vue',
+          note: 'Live run progress + statistical report',
+        },
+        {
+          id: 'trial-vue',
+          path: 'apps/frontend/src/pages/TrialPage.vue',
+          depth: 2,
+          kind: 'frontend',
+          label: 'src/pages/TrialPage.vue',
+          note: 'Inspect every tool call & score reason',
+        },
+
+        {
+          id: 'shared',
+          path: 'packages/shared/src/catalog.ts',
+          depth: 0,
+          kind: 'backend',
+          label: 'packages/shared/src/*',
+          note: 'Shared Zod schemas & TS types',
+        },
+        {
+          id: 'configs-yaml',
+          path: 'configs/sonnet.yaml',
+          depth: 0,
+          kind: 'db',
+          label: 'configs/*.yaml',
+          note: 'Agent definitions (sonnet, haiku, nano)',
+        },
+        {
+          id: 'experiments-yaml',
+          path: 'experiments/graded-nano-vs-sonnet.yaml',
+          depth: 0,
+          kind: 'db',
+          label: 'experiments/*.yaml',
+          note: 'Pre-built experiment definitions',
+        },
+        {
+          id: 'skills-dir',
+          path: 'skills/house-style/SKILL.md',
+          depth: 0,
+          kind: 'db',
+          label: 'skills/<name>/SKILL.md',
+          note: 'Custom instructions copied into profiles',
+        },
+        {
+          id: 'tasks-yaml',
+          path: 'tasks/graded/suite.yaml',
+          depth: 0,
+          kind: 'db',
+          label: 'tasks/<suite>/<task>/',
+          note: 'task.yaml + fixtures/ (source of truth)',
+        },
+
+        { id: 'scripts-dir', depth: 0, kind: 'dir', label: 'scripts/', note: 'Startup & benchmark tools' },
+        {
+          id: 'start-mjs',
+          path: 'scripts/start.mjs',
+          depth: 1,
+          kind: 'script',
+          label: 'start.mjs',
+          note: '`npm start` one-command launcher',
+        },
+        {
+          id: 'dev-mjs',
+          path: 'scripts/dev.mjs',
+          depth: 1,
+          kind: 'script',
+          label: 'dev.mjs',
+          note: '`npm run dev` hot-reload launcher',
+        },
+        {
+          id: 'check-setup',
+          path: 'scripts/check-setup.mjs',
+          depth: 1,
+          kind: 'script',
+          label: 'check-setup.mjs',
+          note: 'Checks Node, ports, deps, .env, Hermes',
+        },
+        {
+          id: 'processes',
+          path: 'scripts/processes.mjs',
+          depth: 1,
+          kind: 'script',
+          label: 'processes.mjs',
+          note: 'Runs steps, labels logs, Ctrl-C cleanup',
+        },
+        {
+          id: 'import-bench',
+          path: 'scripts/import-benchmarks.mjs',
+          depth: 1,
+          kind: 'script',
+          label: 'import-benchmarks.mjs',
+          note: 'Downloads MATH & APPS tasks (seed 42)',
+        },
+        {
+          id: 'pkg-json',
+          path: 'package.json',
+          depth: 0,
+          kind: 'script',
+          label: 'package.json',
+          note: 'Root workspace scripts (`npm start`)',
+        },
+      ];
+
+      const FLOWS = {
+        start: {
+          title: '1. When we run `npm start`',
+          subtitle:
+            'One command checks your laptop, builds all 3 packages, migrates SQLite, syncs YAML, and serves the whole app on port 3000.',
+          steps: [
+            {
+              num: 1,
+              layer: 'script',
+              title: 'Terminal launches the start script',
+              summary: 'package.json runs `node scripts/start.mjs` and sets PORT (3000) + SERVE_UI=1.',
+              files: ['pkg-json', 'start-mjs'],
+            },
+            {
+              num: 2,
+              layer: 'script',
+              title: 'Doctor check on your machine',
+              summary:
+                'Verifies Node 22.18+/24.11+, installed deps, and that port 3000 is free. Prints warnings if .env, keys, or Hermes are missing.',
+              files: ['check-setup'],
+            },
+            {
+              num: 3,
+              layer: 'script',
+              title: 'Build Shared → Backend → Frontend & Migrate DB',
+              summary:
+                'Compiles TypeScript in packages/shared, apps/backend, and apps/frontend/dist, then runs Prisma SQLite migrations.',
+              files: ['processes', 'shared', 'prisma/schema', '.data/evals.db'],
+            },
+            {
+              num: 4,
+              layer: 'backend',
+              title: 'Boot NestJS server & clean up old crashes',
+              summary:
+                'Loads .env, validates settings, starts NestJS on 127.0.0.1:3000, and marks any interrupted runs from an earlier crash as failed.',
+              files: ['main-ts', 'app-module', 'paths', 'app-config', 'run-scheduler', 'prisma-svc'],
+            },
+            {
+              num: 5,
+              layer: 'db',
+              title: 'Sync YAML Catalog into SQLite',
+              summary:
+                'Reads configs/, tasks/, and experiments/ YAML files, validates with Zod, upserts changes by sourceHash, and archives deleted ones.',
+              files: ['catalog-svc', 'catalog-loader', 'configs-yaml', 'tasks-yaml', 'experiments-yaml'],
+            },
+            {
+              num: 6,
+              layer: 'frontend',
+              title: 'Health check passes → App ready!',
+              summary:
+                'start.mjs polls GET /api/health every 500ms. Once OK, opens http://localhost:3000 serving both API (/api/*) and Vue UI.',
+              files: ['start-mjs', 'health-ctrl', 'main-ts'],
+            },
+          ],
+        },
+        config: {
+          title: '2. When we add a New Configuration',
+          subtitle:
+            'Even when created in the browser, YAML stays the single source of truth: the backend writes configs/<slug>.yaml first, then syncs.',
+          steps: [
+            {
+              num: 1,
+              layer: 'frontend',
+              title: 'Open /configs/new and load live options',
+              summary:
+                'The form fetches which providers have keys set, asks the provider for available models (filtering tool-capable ones), and lists folders in skills/.',
+              files: ['new-config-vue', 'model-picker', 'providers-ctrl', 'model-list', 'catalog-ctrl', 'skills-dir'],
+            },
+            {
+              num: 2,
+              layer: 'frontend',
+              title: 'User fills form & clicks Submit',
+              summary:
+                'Slug is generated automatically (e.g. "Sonnet 5.5" → sonnet-5-5), and TanStack Query sends POST /api/configs.',
+              files: ['new-config-vue', 'queries', 'shared'],
+            },
+            {
+              num: 3,
+              layer: 'backend',
+              title: 'Validate request & acquire write lock',
+              summary:
+                'CatalogController checks CreateConfigSchema with Zod, then CatalogWriter enters a serial queue so concurrent writes never clash.',
+              files: ['catalog-ctrl', 'catalog-writer', 'shared'],
+            },
+            {
+              num: 4,
+              layer: 'db',
+              title: 'Write YAML file & sync (or rollback)',
+              summary:
+                'Checks provider & skills exist, ensures no duplicate slug (409), writes configs/<slug>.yaml, then runs CatalogService.sync(). If invalid, deletes the file!',
+              files: ['catalog-writer', 'configs-yaml', 'catalog-svc', 'catalog-loader', '.data/evals.db'],
+            },
+            {
+              num: 5,
+              layer: 'frontend',
+              title: 'Refresh UI cache & navigate',
+              summary:
+                'Returns 201 Created. TanStack Query invalidates the configs list and redirects to the Catalog (or back to New Experiment).',
+              files: ['queries', 'new-config-vue'],
+            },
+          ],
+        },
+        experiment: {
+          title: '3. When we run an Experiment',
+          subtitle:
+            'HTTP returns 202 immediately, trials run in parallel isolated Hermes sandboxes in the background, and SSE rings a "doorbell" to update the UI live.',
+          steps: [
+            {
+              num: 1,
+              layer: 'frontend',
+              title: 'User clicks "Run" in the UI',
+              summary: 'Sends POST /api/experiments/:id/runs and navigates right away to /runs/:id (RunPage.vue).',
+              files: ['experiments-vue', 'queries', 'run-vue'],
+            },
+            {
+              num: 2,
+              layer: 'backend',
+              title: 'Preflight, freeze Snapshot & queue Trials',
+              summary:
+                'Ensures no other run is active (409), checks keys/skills/Hermes, freezes tasks + configs + model prices into Run.snapshot, creates Trial rows, and returns 202.',
+              files: ['runs-ctrl', 'runs-svc', 'model-list', 'pricing', 'shared', '.data/evals.db'],
+            },
+            {
+              num: 3,
+              layer: 'hermes',
+              title: 'Prepare Hermes Root & plan parallel Lanes',
+              summary:
+                'Stops leftover gateway, creates warm profile, pre-installs provider SDKs once, interleaves trials into lanes (trial vs sequence scope), and runs 3 at a time.',
+              files: ['run-scheduler', 'hermes-root', 'hermes-cli', 'run-lanes'],
+            },
+            {
+              num: 4,
+              layer: 'hermes',
+              title: 'Run Hermes CLI inside isolated workspace & profile',
+              summary:
+                'Copies task fixtures into /tmp/..., writes config.yaml + 1-key .env + skills into profile, spawns `hermes chat --format stream-json` in its own process group.',
+              files: ['trial-runner', 'trial-executor', 'hermes-profile', 'hermes-cli', 'process', 'skills-dir'],
+            },
+            {
+              num: 5,
+              layer: 'backend',
+              title: 'Stream live JSONL events to DB & SSE doorbell',
+              summary:
+                'Each stdout event is saved as a TrialEvent row and published to RunEventsService. Browser receives SSE ping and refetches GET /runs/:id & /report.',
+              files: ['hermes-events', 'run-events', 'runs-ctrl', 'use-stream', 'run-vue'],
+            },
+            {
+              num: 6,
+              layer: 'hermes',
+              title: 'Grade with 6 Scorers + Anti-Cheat Integrity Check',
+              summary:
+                'Runs exact/regex/file/tool_call/command/llm_judge scorers. Then scans tool events for repo/other-profile/localhost paths—marking leaks `invalid`.',
+              files: ['scoring-svc', 'judge-prompt', 'integrity', 'trial-runner'],
+            },
+            {
+              num: 7,
+              layer: 'db',
+              title: 'Save scores & costs, then delete temp files',
+              summary:
+                'Computes agent cost (uncached vs cached tokens) and judge cost separately, writes Score + Trial rows, deletes temp workspace/profile, stops gateway.',
+              files: ['trial-runner', 'pricing', '.data/evals.db', 'run-scheduler'],
+            },
+            {
+              num: 8,
+              layer: 'frontend',
+              title: 'Compute Statistical Verdict & inspect Trials',
+              summary:
+                'ReportService averages per task, runs 10,000-resample bootstrap CI + exact permutation test (requires both CI ≠ 0 and p < 0.05), and draws SVG charts.',
+              files: ['report-svc', 'report', 'stats', 'run-vue', 'charts', 'trial-vue'],
+            },
+          ],
+        },
+      };
+
+      const KIND_COLOR = {
+        script: 'var(--c-script)',
+        frontend: 'var(--c-frontend)',
+        backend: 'var(--c-backend)',
+        hermes: 'var(--c-hermes)',
+        db: 'var(--c-db)',
+        dir: 'var(--c-dir)',
+      };
+
+      let currentFlow = 'start';
+      let activeStep = null;
+
+      const sidebarEl = document.getElementById('sidebarTree');
+      const diagramEl = document.getElementById('flowDiagram');
+      const titleEl = document.getElementById('flowTitle');
+      const subtitleEl = document.getElementById('flowSubtitle');
+      const stepCounterEl = document.getElementById('stepCounter');
+      const prevBtn = document.getElementById('prevBtn');
+      const nextBtn = document.getElementById('nextBtn');
+      const showAllBtn = document.getElementById('showAllBtn');
+      const onlyActiveToggle = document.getElementById('onlyActiveToggle');
+      const fileUrlOf = (relPath) => `${REPO_URL}/${relPath}`;
+
+      function getStepBadgesByFile() {
+        const flow = FLOWS[currentFlow];
+        const map = new Map();
+        for (const s of flow.steps) {
+          if (activeStep !== null && s.num !== activeStep) continue;
+          for (const f of s.files) {
+            if (!map.has(f)) map.set(f, []);
+            map.get(f).push(s.num);
+          }
+        }
+        return map;
+      }
+
+      function renderSidebar() {
+        const badges = getStepBadgesByFile();
+        const hideDimmed = onlyActiveToggle.checked;
+
+        sidebarEl.innerHTML = '';
+        for (const node of TREE) {
+          const steps = badges.get(node.id) || [];
+          const isActive = steps.length > 0;
+          if (hideDimmed && !isActive && node.kind !== 'dir') continue;
+
+          const row = document.createElement(node.path ? 'a' : 'div');
+          if (node.path) {
+            row.href = fileUrlOf(node.path);
+            row.title = `Open ${node.path} on GitHub`;
+            row.target = '_blank';
+            row.rel = 'noopener';
+          }
+          row.className = [
+            'tree-row',
+            node.path ? 'clickable' : '',
+            isActive ? 'active' : node.kind === 'dir' ? 'dir' : 'dim',
+          ]
+            .filter(Boolean)
+            .join(' ');
+          row.style.paddingLeft = `${8 + node.depth * 14}px`;
+
+          const left = document.createElement('div');
+          left.className = 'tree-left';
+
+          const nameLine = document.createElement('div');
+          nameLine.className = 'tree-name-line';
+
+          const dot = document.createElement('span');
+          dot.className = 'dot';
+          dot.style.background = KIND_COLOR[node.kind] || 'var(--c-dir)';
+          nameLine.appendChild(dot);
+
+          const lbl = document.createElement('span');
+          lbl.textContent = node.label;
+          nameLine.appendChild(lbl);
+
+          if (isActive) {
+            for (const n of steps) {
+              const pill = document.createElement('span');
+              pill.className = 'step-pill';
+              pill.textContent = `Step ${n}`;
+              nameLine.appendChild(pill);
+            }
+          }
+          left.appendChild(nameLine);
+
+          if (node.note) {
+            const note = document.createElement('div');
+            note.className = 'tree-note';
+            note.textContent = `# ${node.note}`;
+            left.appendChild(note);
+          }
+
+          row.appendChild(left);
+          sidebarEl.appendChild(row);
+        }
+      }
+
+      function renderDiagram() {
+        const flow = FLOWS[currentFlow];
+        titleEl.textContent = flow.title;
+        subtitleEl.textContent = flow.subtitle;
+
+        const total = flow.steps.length;
+        stepCounterEl.textContent = activeStep === null ? `All ${total} steps` : `Step ${activeStep} / ${total}`;
+        prevBtn.disabled = activeStep === 1;
+        nextBtn.disabled = activeStep === total;
+
+        document.querySelectorAll('.tab-btn').forEach((btn) => {
+          btn.classList.toggle('selected', btn.dataset.flow === currentFlow);
+        });
+
+        const fileNodeMap = new Map(TREE.map((t) => [t.id, t]));
+        diagramEl.innerHTML = '';
+
+        flow.steps.forEach((step, idx) => {
+          const selected = activeStep === step.num;
+          const dimmed = activeStep !== null && !selected;
+
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = ['step-card', selected ? 'selected' : '', dimmed ? 'dim' : ''].filter(Boolean).join(' ');
+          card.addEventListener('click', () => {
+            activeStep = activeStep === step.num ? null : step.num;
+            render();
+          });
+
+          const topRow = document.createElement('div');
+          topRow.className = 'step-top';
+
+          const badge = document.createElement('span');
+          badge.className = 'step-num';
+          badge.style.background = KIND_COLOR[step.layer];
+          badge.textContent = String(step.num);
+          topRow.appendChild(badge);
+
+          const h3 = document.createElement('span');
+          h3.className = 'step-title';
+          h3.textContent = step.title;
+          topRow.appendChild(h3);
+          card.appendChild(topRow);
+
+          const desc = document.createElement('p');
+          desc.className = 'step-desc';
+          desc.textContent = step.summary;
+          card.appendChild(desc);
+
+          const chips = document.createElement('div');
+          chips.className = 'chips';
+          for (const fid of step.files) {
+            const node = fileNodeMap.get(fid);
+            const chip = document.createElement(node?.path ? 'a' : 'span');
+            chip.className = 'chip';
+            chip.textContent = node?.label || fid;
+            if (node?.path) {
+              chip.href = fileUrlOf(node.path);
+              chip.title = `Open ${node.path} on GitHub`;
+              chip.target = '_blank';
+              chip.rel = 'noopener';
+              chip.addEventListener('click', (e) => e.stopPropagation());
+            }
+            chips.appendChild(chip);
+          }
+          card.appendChild(chips);
+          diagramEl.appendChild(card);
+
+          if (idx < flow.steps.length - 1) {
+            const arrow = document.createElement('div');
+            arrow.className = 'arrow';
+            arrow.innerHTML =
+              '<svg width="16" height="18" viewBox="0 0 16 18" fill="none" aria-hidden="true"><path d="M8 1v14m0 0l-4-4m4 4l4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+            diagramEl.appendChild(arrow);
+          }
+        });
+      }
+
+      function render() {
+        renderDiagram();
+        renderSidebar();
+      }
+
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          currentFlow = btn.dataset.flow;
+          activeStep = 1;
+          render();
+        });
+      });
+
+      prevBtn.addEventListener('click', () => {
+        const total = FLOWS[currentFlow].steps.length;
+        if (activeStep === null) activeStep = total;
+        else if (activeStep > 1) activeStep -= 1;
+        render();
+      });
+
+      nextBtn.addEventListener('click', () => {
+        const total = FLOWS[currentFlow].steps.length;
+        if (activeStep === null) activeStep = 1;
+        else if (activeStep < total) activeStep += 1;
+        render();
+      });
+
+      showAllBtn.addEventListener('click', () => {
+        activeStep = null;
+        render();
+      });
+
+      onlyActiveToggle.addEventListener('change', renderSidebar);
+
+      render();
+    </script>
+  </body>
+</html>

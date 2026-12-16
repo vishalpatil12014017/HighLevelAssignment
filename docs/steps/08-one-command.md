@@ -48,9 +48,9 @@ fails with a clear message from the run pre-flight check.
 - `PORT=4100 npm start`: build, then UI, deep link, assets, API and API 404 from one port;
   Ctrl-C → exit 0, port closed.
 
-## Interview notes
-- **Why own scripts instead of Docker or `concurrently`:** no extra tools for the reviewer, and
+## Design notes
+- **Why own scripts instead of Docker or `concurrently`:** no extra tools to install, and
   the check turns "it doesn't start" into a specific fix.
 - **Why blocking vs warning:** block only on what would crash; let the UI run without Hermes or a
   key so results can still be browsed.
-- **Why `npm start` as well:** one process and one URL is what a reviewer — or a deployment — wants.
+- **Why `npm start` as well:** one process and one URL is what a user — or a deployment — wants.

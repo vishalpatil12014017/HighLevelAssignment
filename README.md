@@ -107,6 +107,16 @@ and it says when there are too few tasks to tell.
 Design and the reasons behind it: [docs/DESIGN.md](docs/DESIGN.md) and
 [docs/DECISIONS.md](docs/DECISIONS.md).
 
+### Interactive architecture explorer
+
+[`architecture-explorer.html`](architecture-explorer.html) is a single-page, clickable map of
+the codebase. Pick a flow (for example starting the app, creating a configuration or running an
+experiment), click a step, and the files involved light up in the sidebar; every file links to
+its source on GitHub.
+
+[Open the explorer in your browser](https://htmlpreview.github.io/?https://github.com/vishalpatil12014017/CompareLLMPerformance/blob/main/architecture-explorer.html),
+or open the file locally after cloning (no build or server needed).
+
 ## Costs, limits and assumptions
 
 - **Costs:** a trial costs about $0.0004 (Haiku 5.5) to $0.016 (Sonnet 5.5 on hard tasks). The
@@ -137,6 +147,7 @@ push to `main` and every pull request. The project was built in steps, each docu
 | Document | Answers |
 |---|---|
 | [docs/DESIGN.md](docs/DESIGN.md) | How the system is built and why |
+| [architecture-explorer.html](architecture-explorer.html) | Which files take part in each flow, interactively |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Every design decision, with alternatives and assumptions |
 | [docs/EXPERIMENT.md](docs/EXPERIMENT.md) | The real experiments, their results and costs |
 | [docs/LIMITS.md](docs/LIMITS.md) | What the system does not do, or does only partly |

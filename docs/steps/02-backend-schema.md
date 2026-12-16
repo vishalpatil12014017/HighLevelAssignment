@@ -66,7 +66,7 @@ Rules that protect results:
 Type-check clean · 4/4 tests pass · build OK · `GET /api/health` → 200,
 unknown route → 404.
 
-## Interview notes
+## Design notes
 - **Why snapshot + archive:** an eval result is only evidence if you can still see exactly
   what was run. Old runs stay explainable after tasks or configs change.
 - **Why fail fast on config:** a wrong port or DB path stops startup with a readable

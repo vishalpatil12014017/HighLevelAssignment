@@ -14,8 +14,8 @@ Each entry records what we chose, why, and what we rejected.
 - **Rejected:** a single fixed provider (vendor lock-in; can't compare across vendors).
 
 ## D2. One command: `npm run dev`
-- **Why:** fastest feedback loop while building; no Docker dependency for the reviewer.
-- **Trade-off:** the reviewer must install Node, Python and Hermes. A setup check script
+- **Why:** fastest feedback loop while building; no Docker dependency for anyone running it.
+- **Trade-off:** whoever runs it must install Node, Python and Hermes. A setup check script
   will verify prerequisites and print clear fixes.
 - **Rejected:** Docker Compose (more reproducible, but heavier to build and debug).
 
@@ -35,7 +35,7 @@ Each entry records what we chose, why, and what we rejected.
 ## D5. Repo: npm workspaces monorepo
 - **Why:** backend and frontend share TypeScript types from `packages/shared`,
   so the API contract can't silently drift. Plain npm, nothing extra to install.
-- **Rejected:** pnpm (extra tool for the reviewer), two separate folders (no shared types).
+- **Rejected:** pnpm (an extra tool to install), two separate folders (no shared types).
 
 ## D6. Frontend UI: Tailwind + shadcn-vue
 - **Why:** clean modern look; components live in the repo so we can change them freely.
@@ -258,7 +258,7 @@ Each entry records what we chose, why, and what we rejected.
 ## D41. Experiments from YAML and from the app
 - The three shipped experiments are YAML files (reproducible); new ones can be created through
   the API/UI. App-made experiments have no slug and are never archived by a sync.
-- **Why:** the reviewer's experiments are versioned with the code, while users can still explore.
+- **Why:** the sample experiments are versioned with the code, while users can still explore.
 
 ## D42. Step order: 7 before 6
 - The catalog and experiments API were built before the frontend.
@@ -294,7 +294,7 @@ Each entry records what we chose, why, and what we rejected.
 
 ## D49. The setup check blocks only on what would crash
 - Blocks: Node version, dependencies, busy ports. Warns: no `.env`, no API key, no Hermes.
-- **Why:** reviewers can browse the UI and past results even before Hermes or a key is set up.
+- **Why:** anyone can browse the UI and past results even before Hermes or a key is set up.
 
 ## D50. Production-style start serves the UI from the backend
 - With `SERVE_UI=1` (set by `npm start`) NestJS serves the built Vue app with an SPA fallback.
@@ -314,7 +314,7 @@ Each entry records what we chose, why, and what we rejected.
 
 ## D53. CI on GitHub Actions without secrets
 - Lint, format check, type-check, tests with coverage, build on every push and pull request.
-- **Why:** reviewers see the state of the code at a glance; live API tests stay opt-in, so CI
+- **Why:** visitors see the state of the code at a glance; live API tests stay opt-in, so CI
   needs no keys and costs nothing.
 
 ## D54. Integrity check: trials that reach the evaluation's own files are invalid
@@ -369,7 +369,7 @@ Each entry records what we chose, why, and what we rejected.
 - Hermes names differ from ours: direct OpenAI is `openai-api` in Hermes. The custom endpoint is
   written into each trial profile's `config.yaml` as a named Hermes provider with `base_url` and
   `key_env`, so the key stays in the profile's `.env` and never appears on a command line.
-- **Why:** the assignment compares configurations; that should not be limited to one vendor.
+- **Why:** the platform compares configurations; that should not be limited to one vendor.
 - **Verified live:** OpenRouter (a free model) and the custom endpoint (pointed at Anthropic's
   OpenAI-compatible API) each passed a file-writing task through Hermes. Direct OpenAI is
   covered by tests only (no key available).
@@ -485,7 +485,7 @@ Each entry records what we chose, why, and what we rejected.
   trust a difference on it, so a reader should see it without opening the task.
 
 ## Assumptions
-- A1. The reviewer has an API key for at least one supported provider, or a local
+- A1. The user has an API key for at least one supported provider, or a local
   OpenAI-compatible server.
 - A2. Runs happen on one machine; no multi-user auth is needed.
 - A3. Hermes runs on macOS/Linux (Windows not tested).

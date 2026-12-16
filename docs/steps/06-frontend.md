@@ -53,7 +53,7 @@ Two small hand-made SVG components, built by a documented data-visualisation met
 - Smoke check: app served; API, experiments and suites reached through the Vite proxy; the
   event stream works through the proxy; deep links return the app.
 
-## Interview notes
+## Design notes
 - **Why SSE as a signal, not as the data:** one source of truth (REST), simple reconnects, and
   the UI is correct even if an event is missed.
 - **Why the run page leads with the verdict, then the evidence:** the question is "is B better
