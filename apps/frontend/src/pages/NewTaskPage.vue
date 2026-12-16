@@ -250,17 +250,18 @@ async function submit(): Promise<void> {
   } else {
     input = form.toInput();
   }
-  if (isEdit.value) {
-    const saved = await update.mutateAsync({
-      suite: props.editSuite!,
-      task: props.editTask!,
-      input: { version: version.value, task: input.task, fixtures: input.fixtures ?? [] },
-    });
-    await router.push({ name: 'catalog', query: { suite: saved.suite } });
-    return;
-  }
-  const created = await create.mutateAsync(input);
-  await router.push({ name: 'catalog', query: { suite: created.suite } });
+  // A refused save is shown by the ProblemsAlert above the form (from the mutation's error), and
+  // the form keeps what was typed; the rejection is handled here so it does not escape as well.
+  const saved = await (
+    isEdit.value
+      ? update.mutateAsync({
+          suite: props.editSuite!,
+          task: props.editTask!,
+          input: { version: version.value, task: input.task, fixtures: input.fixtures ?? [] },
+        })
+      : create.mutateAsync(input)
+  ).catch(() => null);
+  if (saved) await router.push({ name: 'catalog', query: { suite: saved.suite } });
 }
 </script>
 
